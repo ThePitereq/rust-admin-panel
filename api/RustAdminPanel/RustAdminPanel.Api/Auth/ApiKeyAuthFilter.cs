@@ -11,7 +11,7 @@ public class ApiKeyAuthFilter(IConfiguration config) : IAuthorizationFilter
 
     public void OnAuthorization(AuthorizationFilterContext context)
     {
-        string expected = config["Ingest:ApiKey"];
+        string? expected = config["Ingest:ApiKey"];
         if (string.IsNullOrEmpty(expected))
         {
             context.Result = new StatusCodeResult(StatusCodes.Status500InternalServerError);
