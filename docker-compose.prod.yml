@@ -1,0 +1,69 @@
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+services:
+  db:
+    image: postgres:18.7
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      POSTGRES_DB: adminpanel
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?ustaw POSTGRES_PASSWORD w .env}
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d adminpanel"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  api:
+    build:
+      context: ./api/RustAdminPanel
+    restart: unless-stopped
+    logging: *default-logging
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Default: Host=db;Port=5432;Database=adminpanel;Username=postgres;Password=${POSTGRES_PASSWORD}
+      Database__MigrateOnStartup: "true"
+      Jwt__Key: ${JWT_KEY:?ustaw JWT_KEY w .env}
+      Jwt__Issuer: RustAdminPanel
+      Jwt__Audience: RustAdminPanel
+      Jwt__ExpiresMinutes: "480"
+      Admin__Username: ${ADMIN_USERNAME:?ustaw ADMIN_USERNAME w .env}
+      Admin__Password: ${ADMIN_PASSWORD:?ustaw ADMIN_PASSWORD w .env}
+      Ingest__ApiKey: ${INGEST_API_KEY:?ustaw INGEST_API_KEY w .env}
+      ForwardedHeaders__KnownNetworks__0: 172.28.0.0/24
+      ForwardedHeaders__KnownNetworks__1: ${TRUSTED_PROXY:-127.0.0.1/32}
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -c
+        - exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /api/health HTTP/1.0\r\n\r\n' >&3 && head -n1 <&3 | grep -q 200
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+  web:
+    build:
+      context: ./web
+    restart: unless-stopped
+    logging: *default-logging
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-8080}:80"
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24
+volumes:
+  pgdata:

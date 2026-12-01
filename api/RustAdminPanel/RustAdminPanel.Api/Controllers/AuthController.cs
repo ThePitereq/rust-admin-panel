@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using RustAdminPanel.Api.Auth;
 using RustAdminPanel.Application.DataTransferObjects;
 
@@ -13,6 +14,7 @@ public class AuthController(IConfiguration config, JwtTokenService tokens) : Con
 {
     [HttpPost("login")]
     [AllowAnonymous]
+    [EnableRateLimiting("login")]
     public IActionResult Login(LoginRequest request)
     {
         string? username = config["Admin:Username"];
