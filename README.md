@@ -24,8 +24,8 @@ Work in progress. Implemented so far:
 - [x] xUnit tests running against a real PostgreSQL (Testcontainers)
 - [x] React panel: login, dashboard, player list with search and paging, player details
 - [x] GitHub Actions workflow (build and tests for the API, lint and build for the web app)
-- [ ] Deployment to a dedicated server (Docker, Nginx reverse proxy, Let's Encrypt)
-- [ ] The actual RUST plugin that feeds the API (events are simulated with `.http` files for now)
+- [x] Deployment to a dedicated server (Docker, Nginx reverse proxy, Let's Encrypt)
+- [x] The actual RUST plugin that feeds the API (events are simulated with `.http` files for now)
 
 ## Tech stack
 
