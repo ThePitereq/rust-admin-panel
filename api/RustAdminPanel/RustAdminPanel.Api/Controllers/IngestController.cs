@@ -1,0 +1,26 @@
+using Microsoft.AspNetCore.Mvc;
+using RustAdminPanel.Api.Auth;
+using RustAdminPanel.Application.DataTransferObjects;
+using RustAdminPanel.Application.Interfaces;
+
+namespace RustAdminPanel.Api.Controllers;
+
+[ApiController]
+[Route("api/ingest")]
+[ServiceFilter(typeof(ApiKeyAuthFilter))]
+public class IngestController(IIngestService ingestService) : ControllerBase
+{
+    [HttpPost("events")]
+    public async Task<IActionResult> Events(IngestEventsRequest request, CancellationToken ct)
+    {
+        int accepted = await ingestService.IngestEventsAsync(request, ct);
+        return Ok(new { accepted });
+    }
+
+    [HttpPost("inventory")]
+    public async Task<IActionResult> Inventory(IngestInventoryRequest request, CancellationToken ct)
+    {
+        await ingestService.IngestInventoryAsync(request, ct);
+        return Ok();
+    }
+}

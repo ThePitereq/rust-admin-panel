@@ -1,0 +1,20 @@
+bin/
+obj/
+.vs/
+.idea/
+*.user
+node_modules/
+dist/
+.env
+
+# Lokalne sekrety (wzor: appsettings.Development.example.json)
+appsettings.Development.json
+
+# Wyniki testow i pokrycia
+TestResults/
+coverage/
+*.log
+
+# Pliki srodowiskowe (szablon .env.example zostaje w repo)
+.env.*
+!.env.example

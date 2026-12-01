@@ -1,0 +1,77 @@
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using RustAdminPanel.Application.DataTransferObjects;
+using RustAdminPanel.Application.Interfaces;
+using RustAdminPanel.Domain.Entities;
+using RustAdminPanel.Domain.Enums;
+using RustAdminPanel.Infrastructure.Persistence;
+
+namespace RustAdminPanel.Infrastructure.Services;
+
+public class IngestService(AppDbContext db) : IIngestService
+{
+    public async Task<int> IngestEventsAsync(IngestEventsRequest request, CancellationToken ct)
+    {
+        List<long> steamIds = request.Events.Select(e => e.SteamId).Distinct().ToList();
+        Dictionary<long, Player> players = await db.Players.Where(p => steamIds.Contains(p.SteamId)).ToDictionaryAsync(p => p.SteamId, ct);
+        foreach (var dto in request.Events)
+        {
+            Player player = GetOrCreatePlayer(players, dto.SteamId, dto.DisplayName, dto.OccurredAt);
+            db.PlayerEvents.Add(new()
+            {
+                Id = Guid.CreateVersion7(),
+                PlayerId = player.Id,
+                Type = Enum.TryParse<PlayerEventType>(dto.Type, ignoreCase: true, out var type) ? type : PlayerEventType.Other,
+                Data = dto.Data?.GetRawText() ?? "{}",
+                OccurredAt = dto.OccurredAt
+            });
+        }
+        await db.SaveChangesAsync(ct);
+        return request.Events.Count;
+    }
+
+    public async Task IngestInventoryAsync(IngestInventoryRequest request, CancellationToken ct)
+    {
+        Dictionary<long, Player> players = await db.Players.Where(p => p.SteamId == request.SteamId).ToDictionaryAsync(p => p.SteamId, ct);
+        Player player = GetOrCreatePlayer(players, request.SteamId, request.DisplayName, request.CapturedAt);
+        InventorySnapshot snapshot = new() {
+            Id = Guid.CreateVersion7(),
+            PlayerId = player.Id,
+            CapturedAt = request.CapturedAt,
+            Items = request.Items.Select(i => new InventoryItem
+            {
+                Id = Guid.CreateVersion7(),
+                ItemShortname = i.ItemShortname,
+                Amount = i.Amount,
+                Slot = i.Slot,
+                ItemSkin = i.ItemSkin,
+                ItemDisplayName = i.ItemDisplayName,
+                ItemText = i.ItemText
+            }).ToList()
+        };
+        db.InventorySnapshots.Add(snapshot);
+        await db.SaveChangesAsync(ct);
+    }
+
+    private Player GetOrCreatePlayer(Dictionary<long, Player> cache, long steamId, string displayName, DateTime seenAt)
+    {
+        if (cache.TryGetValue(steamId, out var player))
+        {
+            player.DisplayName = displayName;
+            if (seenAt > player.LastSeen) player.LastSeen = seenAt;
+            return player;
+        }
+
+        player = new()
+        {
+            Id = Guid.CreateVersion7(),
+            SteamId = steamId,
+            DisplayName = displayName,
+            FirstSeen = seenAt,
+            LastSeen = seenAt
+        };
+        db.Players.Add(player);
+        cache[steamId] = player;
+        return player;
+    }
+}

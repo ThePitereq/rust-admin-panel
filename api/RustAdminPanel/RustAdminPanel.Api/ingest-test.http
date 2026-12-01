@@ -1,0 +1,67 @@
+@host = http://localhost:5115
+@apiKey = fill-it-up
+
+### Add Events
+POST {{host}}/api/ingest/events
+Content-Type: application/json
+X-Api-Key: {{apiKey}}
+
+{
+  "events": [
+    {
+      "steamId": 76561198000000000,
+      "displayName": "TestPlayer",
+      "type": "Connected",
+      "occurredAt": "2026-11-30T14:00:00Z",
+      "data": {
+        "ip": "127.0.0.1"
+      }
+    },
+    {
+      "steamId": 76561198000000000,
+      "displayName": "TestPlayer",
+      "type": "Kill",
+      "occurredAt": "2026-11-30T14:05:00Z",
+      "data": {
+        "victim": 76561198000000000,
+        "weapon": "rifle.ak",
+        "distance": 42.5
+      }
+    }
+  ]
+}
+
+### Add Inventory
+POST {{host}}/api/ingest/inventory
+Content-Type: application/json
+X-Api-Key: {{apiKey}}
+
+{
+  "steamId": 76561198000000000,
+  "displayName": "TestPlayer",
+  "capturedAt": "2026-11-30T14:10:00Z",
+  "items": [
+    {
+      "itemShortname": "rifle.ak",
+      "amount": 1,
+      "slot": 0,
+      "itemSkin": 0,
+      "itemDisplayName": "",
+      "itemText": ""
+    },
+    {
+      "itemShortname": "ammo.rifle",
+      "amount": 120,
+      "slot": 1,
+      "itemSkin": 0,
+      "itemDisplayName": "",
+      "itemText": ""
+    }
+  ]
+}
+
+### No API Key Check
+POST {{host}}/api/ingest/events
+Content-Type: application/json
+
+{ "events": [] }
