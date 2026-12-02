@@ -26,20 +26,20 @@ Work in progress. Implemented so far:
 - [x] GitHub Actions workflow (build and tests for the API, lint and build for the web app)
 - [x] Deployment to a dedicated server (Docker, Nginx reverse proxy, Let's Encrypt)
 - [x] The actual RUST plugin that feeds the API (events are simulated with `.http` files for now)
-- [ ] M8: Plugin performance (batching, bounded queue, retries), idempotent ingest (`eventId`), `WipeId`
-- [ ] M9: Steam login, `Admin` / `Player` roles, public portal split from the private admin host, account deletion
-- [ ] M10: Server-to-plugin command channel, audit log, moderation tools (kick, mute, ban, notes)
-- [ ] M11: Map foundation (map image, coordinate transform, public map with monuments)
-- [ ] M12: Live player positions (10 s), per-viewer filtering, opt-out toggles for self and sleepers
-- [ ] M13: Public events map (monument crate counts, cargo ship icon, Chinook crate)
-- [ ] M14: Public statistics and server metrics (FPS, player count)
-- [ ] M15: Movement heatmap
-- [ ] M16: Generic module channel and plugin integrations (Virtual Quarries, Monument Mutations, Shoppy Stock, Item Bank)
-- [ ] M17: Chat window with joins and disconnects
-- [ ] M18: Inventory module and item giving (skin catalogue, `item.text`)
-- [ ] M19: Cupboard map (owned cupboards, remaining decay time)
-- [ ] M20: RUST-themed style and mobile layout
-- [ ] M21: Hardening (CD through GHCR, restore test, load test, privacy documentation)
+- [ ] Plugin performance (batching, bounded queue, retries), idempotent ingest (`eventId`), `WipeId`
+- [ ] Steam login, `Admin` / `Player` roles, public portal split from the private admin host, account deletion
+- [ ] Server-to-plugin command channel, audit log, moderation tools (kick, mute, ban, notes)
+- [ ] Map foundation (map image, coordinate transform, public map with monuments)
+- [ ] Live player positions (10 s), per-viewer filtering, opt-out toggles for self and sleepers
+- [ ] Public events map (monument crate counts, cargo ship icon, Chinook crate)
+- [ ] Public statistics and server metrics (FPS, player count)
+- [ ] Movement heatmap
+- [ ] Generic module channel and plugin integrations (Virtual Quarries, Monument Mutations, Shoppy Stock, Item Bank)
+- [ ] Chat window with joins and disconnects
+- [ ] Inventory module and item giving (skin catalogue, `item.text`)
+- [ ] Cupboard map (owned cupboards, remaining decay time)
+- [ ] RUST-themed style and mobile layout
+- [ ] Hardening (CD through GHCR, restore test, load test, privacy documentation)
 
 ## Tech stack
 
