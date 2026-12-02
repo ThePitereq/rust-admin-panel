@@ -26,6 +26,20 @@ Work in progress. Implemented so far:
 - [x] GitHub Actions workflow (build and tests for the API, lint and build for the web app)
 - [x] Deployment to a dedicated server (Docker, Nginx reverse proxy, Let's Encrypt)
 - [x] The actual RUST plugin that feeds the API (events are simulated with `.http` files for now)
+- [ ] M8: Plugin performance (batching, bounded queue, retries), idempotent ingest (`eventId`), `WipeId`
+- [ ] M9: Steam login, `Admin` / `Player` roles, public portal split from the private admin host, account deletion
+- [ ] M10: Server-to-plugin command channel, audit log, moderation tools (kick, mute, ban, notes)
+- [ ] M11: Map foundation (map image, coordinate transform, public map with monuments)
+- [ ] M12: Live player positions (10 s), per-viewer filtering, opt-out toggles for self and sleepers
+- [ ] M13: Public events map (monument crate counts, cargo ship icon, Chinook crate)
+- [ ] M14: Public statistics and server metrics (FPS, player count)
+- [ ] M15: Movement heatmap
+- [ ] M16: Generic module channel and plugin integrations (Virtual Quarries, Monument Mutations, Shoppy Stock, Item Bank)
+- [ ] M17: Chat window with joins and disconnects
+- [ ] M18: Inventory module and item giving (skin catalogue, `item.text`)
+- [ ] M19: Cupboard map (owned cupboards, remaining decay time)
+- [ ] M20: RUST-themed style and mobile layout
+- [ ] M21: Hardening (CD through GHCR, restore test, load test, privacy documentation)
 
 ## Tech stack
 
@@ -46,7 +60,9 @@ Work in progress. Implemented so far:
 │  ├─ RustAdminPanel.Infrastructure     # DbContext, migrations, service implementations
 │  └─ RustAdminPanel.Application.Tests  # xUnit tests
 ├─ web/                                 # React + Vite + TypeScript app
+├─ RustPanelAPI.cs                      # the RUST server plugin (Carbon/Oxide)
 ├─ docker-compose.yml                   # PostgreSQL for local development
+├─ docker-compose.prod.yml              # production stack (web, api, db)
 └─ .github/workflows/ci.yml             # CI pipeline
 ```
 
@@ -121,7 +137,7 @@ The Vite dev server proxies `/api` to the API, so no CORS setup is needed.
 | GET | `/api/players/{id}` | JWT | Player profile with the 50 latest events |
 | GET | `/api/players/{id}/inventory` | JWT | Latest inventory snapshot |
 | GET | `/api/stats/overview` | JWT | Dashboard counters |
-| GET | `/health` | none | Liveness check |
+| GET | `/api/health` | none | Liveness check |
 
 ## Design notes
 
@@ -132,6 +148,53 @@ The Vite dev server proxies `/api` to the API, so no CORS setup is needed.
   return them as strings, because JavaScript cannot represent 64-bit integers exactly.
 - **Timestamps** are stored as `timestamptz`, so the plugin should send UTC times (ISO 8601 with a `Z` suffix).
 - **Two kinds of auth.** The plugin uses a static API key, the panel uses a short-lived JWT obtained by logging in.
+
+## Roadmap
+
+The panel is being turned from a single-admin tool into a portal for every player on the server (PVE),
+signed in with Steam. Planned milestones, in order:
+
+| # | Milestone | Scope |
+|---|---|---|
+| M8 | Plugin performance and data model | Event queue with batching (one request in flight, bounded queue, retries only on 5xx, drop on 4xx), client-generated `eventId` with a unique index (idempotent ingest), `WipeId` on all data, plugin/API contract versioning |
+| M9 | Steam login, roles, public/private split | Steam OpenID, roles `Admin` / `Player`, admin SteamID allow-list, one-time code exchanged for a JWT, public portal host separated from the private admin and ingest host, rate limiting, account and data deletion |
+| M10 | Command channel, audit log, moderation | Server-to-plugin command queue (long polling or WebRCON), idempotent execution, audit log, kick / mute / ban and player notes |
+| M11 | Map foundation | Map image uploaded by the plugin and cached, coordinate transform, public empty map with monuments (Leaflet, `CRS.Simple`) |
+| M12 | Live positions | Positions every 10 s, server-side per-viewer filtering, SignalR push, opt-out toggles for own position and for sleepers, admins see everyone |
+| M13 | Public events map | Click a monument to see its current crate count, cargo ship icon, Chinook crate marker (no airdrops) |
+| M14 | Public stats and server metrics | Ready-made statistics sent periodically by the plugin (leaderboards per wipe), server FPS and player count |
+| M15 | Movement heatmap | Positions aggregated into a coarse grid per wipe by a background service, heatmap overlay on the map |
+| M16 | Generic module channel and integrations | `POST /api/ingest/modules/{name}` (latest state as `jsonb`): Virtual Quarries (15 min), Monument Mutations (on create, with disposal time), Shoppy Stock (prices and banks public, player currencies private), Item Bank (5 min, owner and admins only) |
+| M17 | Chat | SignalR, rich-text tag sanitising, length and rate limits, mutes, joins and disconnects shown in the window, web-to-game messages through the command channel |
+| M18 | Inventory module and item giving | Real slot layout, backpack button, item icons, skin ID catalogue with display names (optional name prefix for sorting custom items), `item.text`, giving through the command channel with audit |
+| M19 | Cupboard map | Owned tool cupboards with remaining decay time, visible to the owner, authorised players and admins |
+| M20 | RUST-themed style, mobile layout | Visual rework, responsive layout, optional PWA (can run in parallel after M9) |
+| M21 | Hardening | CD through GHCR, backup restore test, load test (positions, chat), privacy and retention documentation, deletion covering all new data |
+
+Dependencies: `M8 -> M9 -> M10`, `M9 -> M11 -> M12 -> M15`, `M10 -> M17, M18`, `M16 -> M13, M14, M19`.
+The generic module channel (M16) can be built earlier if M13 or M14 start first.
+
+## Visibility and privacy rules
+
+Decided so far (they drive the authorisation model, so every position-related feature must follow them):
+
+- **Public visitors** see only an empty map and public events. No players, bases or inventories.
+- **Default is visible.** A player does not need a panel account to appear on the map of the people allowed to see them.
+  Because such players never signed up, they must be able to opt out in game (a plugin chat command), and the panel
+  offers the same toggle after login.
+- **Who can see whom.** Player A sees player B only if B is A's team mate (taken from RUST) or A and B are
+  **mutual friends** in the plugin (both have added each other). A one-way friendship shows nothing.
+- **The plugin decides, the API enforces.** The plugin sends a "who may see me" relation snapshot whenever it changes,
+  and the API filters positions on the server for every viewer. The client never receives data it may not show.
+- **Admins** see everyone, but only through the private admin host.
+- **Sleepers are hidden by default.** A button on the map page shows them for the viewer. The same visibility rules
+  as for online players apply (team mates and mutual friends only, admins see everyone), so the button never
+  reveals anyone the viewer is not allowed to see.
+- **Private data:** Item Bank contents and player currencies are visible only to the owner and admins; tool cupboards
+  only to the owner, authorised players and admins.
+- **Heatmap** uses a coarse grid with a minimum player count per cell and ignores players who opted out.
+- **Deletion:** a player can delete their account and all linked data. Each milestone that adds data must extend the deletion.
+- **Not planned:** notifications and multi-account detection.
 
 ## Tests
 
