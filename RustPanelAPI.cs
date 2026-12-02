@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using Newtonsoft.Json;
 using Carbon.Plugins;
+using Facepunch;
 using Newtonsoft.Json.Serialization;
 using Oxide.Core.Libraries;
 using UnityEngine;
@@ -33,7 +34,8 @@ namespace Oxide.Plugins
             headers["X-Api-Key"] = config.apiKey;
             headers["Content-Type"] = "application/json";
             GetResponse();
-            
+            timer.Every(10f, SendEvents);
+
         }
 
         private void GetResponse()
@@ -77,10 +79,10 @@ namespace Oxide.Plugins
             int colon = fixedIp.LastIndexOf(':');
             if (colon > 0) 
                 fixedIp = fixedIp.Substring(0, colon);
-            SendBasicIngest(player, "Connected", new { ip = fixedIp } );
+            AddBasicIngest(player, "Connected", new { ip = fixedIp } );
         }
 
-        private void OnPlayerDisconnected(BasePlayer player, string dcReason) => SendBasicIngest(player, "Disconnected", new { reason = dcReason } );
+        private void OnPlayerDisconnected(BasePlayer player, string dcReason) => AddBasicIngest(player, "Disconnected", new { reason = dcReason } );
         
         private void OnPlayerDeath(BasePlayer player, HitInfo info)
         {
@@ -90,7 +92,7 @@ namespace Oxide.Plugins
             string weapon = info?.Weapon?.GetItem()?.info?.shortname ?? info?.WeaponPrefab?.ShortPrefabName;
             float distance = info != null ? info.ProjectileDistance : 0f;
             string cause = info?.damageTypes?.GetMajorityDamageType().ToString();
-            SendBasicIngest(player, "Death", new {
+            AddBasicIngest(player, "Death", new {
                 killer = killerIsPlayer ? killer.displayName : info?.Initiator?.ShortPrefabName,
                 killerSteamId = killerIsPlayer ? killer.userID.ToString() : null,
                 weapon = weapon,
@@ -98,7 +100,7 @@ namespace Oxide.Plugins
                 distance = Math.Round(distance, 1)
             });
             if (!killerIsPlayer) return;
-            SendBasicIngest(killer, "Kill", new {
+            AddBasicIngest(killer, "Kill", new {
                 victim = player.displayName,
                 victimSteamId = player.userID.ToString(),
                 weapon = weapon,
@@ -112,7 +114,7 @@ namespace Oxide.Plugins
             BaseEntity entity = go?.ToBaseEntity();
             if (player == null || player.IsNpc || entity == null) return;
             Vector3 pos = entity.transform.position;
-            SendBasicIngest(player, "Built", new {
+            AddBasicIngest(player, "Built", new {
                 prefab = entity.ShortPrefabName,
                 x = Math.Round(pos.x, 2),
                 y = Math.Round(pos.y, 2),
@@ -120,27 +122,52 @@ namespace Oxide.Plugins
             });
         }
 
-        private void SendBasicIngest(BasePlayer player, string eventName, object eventData)
+        private readonly List<EventPayload> sendList = new();
+        private static readonly Queue<EventPayload> queue = new();
+
+        private class EventPayload : Pool.IPooled
         {
-            var payload = new {
-                events = new[] {
-                    new
-                    {
-                        steamId = (long)player.userID.Get(),
-                        displayName = player.displayName,
-                        type = eventName,
-                        occurredAt = DateTime.UtcNow,
-                        data = eventData
-                    }
-                }
-            };
+            public long steamId;
+            public string displayName;
+            public string type;
+            public DateTime occurredAt;
+            public object data;
+            
+            public void EnterPool() { }
+
+            public void LeavePool() { }
+        }
+
+        private void AddBasicIngest(BasePlayer player, string eventName, object eventData)
+        {
+            EventPayload payload = Pool.Get<EventPayload>();
+            payload.steamId = (long)player.userID.Get();
+            payload.displayName = player.displayName;
+            payload.type = eventName;
+            payload.occurredAt = DateTime.UtcNow;
+            payload.data = eventData;
+            queue.Enqueue(payload);
+        }
+
+        private void SendEvents()
+        {
+            if (!apiRunning || queue.Count == 0) return;
+            for (int i = 0; i < Math.Min(queue.Count, 200); i++)
+                sendList.Add(queue.Dequeue());
+            var payload = new { events = sendList };
             string body = JsonConvert.SerializeObject(payload, jsonSettings);
+            for (int i = 0; i < sendList.Count; i++)
+            {
+                EventPayload request = sendList[i];
+                Pool.Free(ref request);
+            }
+            sendList.Clear();
             webrequest.Enqueue(config.url + "/api/ingest/events", body, (code, response) =>
             {
                 if (code != 200)
                 {
-                    Puts($"Failed to send ingest. ({code}) Response: {response}");
-                    Puts("Disabling API Calls...");
+                    Puts($"Failed to send event ingest. ({code}) Response: {response}");
+                    Puts("Disabling API calls...");
                     TryToggleAPI(false);
                 }
             }, this, RequestMethod.POST, headers, 10f);
