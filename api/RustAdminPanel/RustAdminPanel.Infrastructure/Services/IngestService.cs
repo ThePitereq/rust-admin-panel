@@ -29,12 +29,24 @@ public class IngestService(AppDbContext db) : IIngestService
         await db.SaveChangesAsync(ct);
         return request.Events.Count;
     }
-
-    public async Task IngestInventoryAsync(IngestInventoryRequest request, CancellationToken ct)
+    
+    public async Task<int> IngestInventoriesAsync(IngestInventoriesRequest request, CancellationToken ct)
     {
-        Dictionary<long, Player> players = await db.Players.Where(p => p.SteamId == request.SteamId).ToDictionaryAsync(p => p.SteamId, ct);
+        List<long> steamIds = request.Inventories.Select(i => i.SteamId).Distinct().ToList();
+        Dictionary<long, Player> players = await db.Players.Where(p => steamIds.Contains(p.SteamId)).ToDictionaryAsync(p => p.SteamId, ct);
+        foreach (var inventory in request.Inventories)
+            AddSnapshot(players, inventory);
+        await db.SaveChangesAsync(ct);
+        return request.Inventories.Count;
+    }
+
+    public async Task IngestInventoryAsync(IngestInventoryRequest request, CancellationToken ct) => await IngestInventoriesAsync(new() { Inventories = [ request ] }, ct);
+    
+    private void AddSnapshot(Dictionary<long, Player> players, IngestInventoryRequest request)
+    {
         Player player = GetOrCreatePlayer(players, request.SteamId, request.DisplayName, request.CapturedAt);
-        InventorySnapshot snapshot = new() {
+        db.InventorySnapshots.Add(new InventorySnapshot
+        {
             Id = Guid.CreateVersion7(),
             PlayerId = player.Id,
             CapturedAt = request.CapturedAt,
@@ -48,9 +60,7 @@ public class IngestService(AppDbContext db) : IIngestService
                 ItemDisplayName = i.ItemDisplayName,
                 ItemText = i.ItemText
             }).ToList()
-        };
-        db.InventorySnapshots.Add(snapshot);
-        await db.SaveChangesAsync(ct);
+        });
     }
 
     private Player GetOrCreatePlayer(Dictionary<long, Player> cache, long steamId, string displayName, DateTime seenAt)

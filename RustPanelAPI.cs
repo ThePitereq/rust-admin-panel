@@ -15,6 +15,7 @@ namespace Oxide.Plugins
         private string jwtToken = string.Empty;
         private static readonly Dictionary<string, string> headers = new();
         private static bool apiRunning = false;
+        private static long wipeId;
         
         private static readonly JsonSerializerSettings jsonSettings = new()
         {
@@ -33,8 +34,10 @@ namespace Oxide.Plugins
             LoadConfig();
             headers["X-Api-Key"] = config.apiKey;
             headers["Content-Type"] = "application/json";
+            wipeId = SaveRestore.SaveCreatedTime.ToFileTimeUtc();
             GetResponse();
             timer.Every(10f, SendEvents);
+            timer.Every(10f, ParseInventories_Alpha);
 
         }
 
@@ -121,12 +124,16 @@ namespace Oxide.Plugins
                 z = Math.Round(pos.z, 2)
             });
         }
-
+        
+        private readonly List<InventoryPayload> inventoryList = new();
+        private static readonly Queue<InventoryPayload> inventoryQueue = new();
+        
         private readonly List<EventPayload> sendList = new();
         private static readonly Queue<EventPayload> queue = new();
 
         private class EventPayload : Pool.IPooled
         {
+            public long wipeId;
             public long steamId;
             public string displayName;
             public string type;
@@ -137,16 +144,106 @@ namespace Oxide.Plugins
 
             public void LeavePool() { }
         }
+        
+        private class InventoryPayload : Pool.IPooled
+        {
+            public long wipeId;
+            public long steamId;
+            public string displayName;
+            public DateTime capturedAt;
+            public List<InventoryItemPayload> items = new();
+
+            public void EnterPool()
+            {
+                for (int i = 0; i < items.Count; i++)
+                {
+                    InventoryItemPayload iip = items[0];
+                    Pool.Free(ref iip);
+                }
+                Pool.Free(ref items);
+                items.Clear();
+            }
+
+            public void LeavePool() { }
+        }
+        
+        private class InventoryItemPayload : Pool.IPooled
+        {
+            public string itemShortname;
+            public int amount;
+            public int slot;
+            public long itemSkin;
+            public string itemDisplayName;
+            public string itemText;
+            
+            public void EnterPool() { }
+
+            public void LeavePool()
+            {
+                itemDisplayName = string.Empty;
+                itemText = string.Empty;
+            }
+        }
 
         private void AddBasicIngest(BasePlayer player, string eventName, object eventData)
         {
             EventPayload payload = Pool.Get<EventPayload>();
+            payload.wipeId = wipeId;
             payload.steamId = (long)player.userID.Get();
             payload.displayName = player.displayName;
             payload.type = eventName;
             payload.occurredAt = DateTime.UtcNow;
             payload.data = eventData;
             queue.Enqueue(payload);
+        }
+
+        private enum InventorySlotOffsets
+        {
+            Belt = 0,
+            Main = 6,
+            Clothing = 24,
+            BackpackContent = 32
+        }
+
+        private void ParseInventories_Alpha()
+        {
+            foreach (var player in BasePlayer.activePlayerList)
+                AddInventorySnapshot(player);
+            SendInventories();
+        }
+
+        private void AddInventorySnapshot(BasePlayer player)
+        {
+            InventoryPayload payload = Pool.Get<InventoryPayload>();
+            payload.wipeId = wipeId;
+            payload.steamId = (long)player.userID.Get();
+            payload.displayName = player.displayName;
+            payload.capturedAt = DateTime.UtcNow;
+            foreach (var item in player.inventory.containerBelt.itemList)
+                payload.items.Add(GetInventoryItemPayload(item, InventorySlotOffsets.Belt));
+            foreach (var item in player.inventory.containerMain.itemList)
+                payload.items.Add(GetInventoryItemPayload(item, InventorySlotOffsets.Main));
+            foreach (var item in player.inventory.containerWear.itemList)
+                payload.items.Add(GetInventoryItemPayload(item, InventorySlotOffsets.Clothing));
+            ItemContainer cont = player.inventory.GetContainer(PlayerInventory.Type.BackpackContents);
+            if (cont != null)
+                foreach (var item in cont.itemList)
+                    payload.items.Add(GetInventoryItemPayload(item, InventorySlotOffsets.BackpackContent));
+            inventoryQueue.Enqueue(payload);
+        }
+
+        private InventoryItemPayload GetInventoryItemPayload(Item item, InventorySlotOffsets offset)
+        {
+            InventoryItemPayload iip = Pool.Get<InventoryItemPayload>();
+            iip.itemShortname = item.info.shortname;
+            iip.amount = item.amount;
+            iip.slot = (int)InventorySlotOffsets.Belt + item.position;
+            iip.itemSkin = (long)item.skin;
+            if (!string.IsNullOrEmpty(item.name))
+                iip.itemDisplayName = item.name;
+            if (!string.IsNullOrEmpty(item.text))
+                iip.itemText = item.text;
+            return iip;
         }
 
         private void SendEvents()
@@ -163,6 +260,30 @@ namespace Oxide.Plugins
             }
             sendList.Clear();
             webrequest.Enqueue(config.url + "/api/ingest/events", body, (code, response) =>
+            {
+                if (code != 200)
+                {
+                    Puts($"Failed to send event ingest. ({code}) Response: {response}");
+                    Puts("Disabling API calls...");
+                    TryToggleAPI(false);
+                }
+            }, this, RequestMethod.POST, headers, 10f);
+        }
+
+        private void SendInventories()
+        {
+            if (!apiRunning || inventoryQueue.Count == 0) return;
+            for (int i = 0; i < Math.Min(inventoryQueue.Count, 50); i++)
+                inventoryList.Add(inventoryQueue.Dequeue());
+            var payload = new { inventories = sendList };
+            string body = JsonConvert.SerializeObject(payload, jsonSettings);
+            for (int i = 0; i < inventoryList.Count; i++)
+            {
+                InventoryPayload request = inventoryList[i];
+                Pool.Free(ref request);
+            }
+            inventoryList.Clear();
+            webrequest.Enqueue(config.url + "/api/ingest/inventories", body, (code, response) =>
             {
                 if (code != 200)
                 {

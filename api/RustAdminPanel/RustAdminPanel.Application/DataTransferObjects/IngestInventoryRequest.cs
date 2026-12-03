@@ -2,6 +2,12 @@ using System.ComponentModel.DataAnnotations;
 
 namespace RustAdminPanel.Application.DataTransferObjects;
 
+public class IngestInventoriesRequest
+{
+    [Required, MinLength(1), MaxLength(50)]
+    public List<IngestInventoryRequest> Inventories { get; set; } = new();
+}
+
 public class IngestInventoryRequest
 {
     [Range(76561197960265729, 76561202255233023)]

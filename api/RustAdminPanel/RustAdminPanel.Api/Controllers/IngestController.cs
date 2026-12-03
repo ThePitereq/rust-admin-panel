@@ -23,4 +23,11 @@ public class IngestController(IIngestService ingestService) : ControllerBase
         await ingestService.IngestInventoryAsync(request, ct);
         return Ok();
     }
+
+    [HttpPost("inventories")]
+    public async Task<IActionResult> Inventory(IngestInventoriesRequest request, CancellationToken ct)
+    {
+        int accepted = await ingestService.IngestInventoriesAsync(request, ct);
+        return Ok(new { accepted });
+    }
 }
