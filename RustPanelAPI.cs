@@ -37,8 +37,7 @@ namespace Oxide.Plugins
             wipeId = SaveRestore.SaveCreatedTime.ToFileTimeUtc();
             GetResponse();
             timer.Every(10f, SendEvents);
-            timer.Every(10f, ParseInventories_Alpha);
-
+            EnableInventoryLookup();
         }
 
         private void GetResponse()
@@ -160,7 +159,6 @@ namespace Oxide.Plugins
                     InventoryItemPayload iip = items[0];
                     Pool.Free(ref iip);
                 }
-                Pool.Free(ref items);
                 items.Clear();
             }
 
@@ -205,11 +203,25 @@ namespace Oxide.Plugins
             BackpackContent = 32
         }
 
-        private void ParseInventories_Alpha()
+        private void EnableInventoryLookup()
         {
+            timer.Every(300f, FetchSleeperInventories);
+            timer.Every(60f, FetchOnlineInventories);
+            timer.Every(30f, SendInventories);
+        }
+
+        private void FetchSleeperInventories()
+        {
+            if (!apiRunning) return;
+            foreach (var player in BasePlayer.sleepingPlayerList)
+                AddInventorySnapshot(player);
+        }
+        
+        private void FetchOnlineInventories()
+        {
+            if (!apiRunning) return;
             foreach (var player in BasePlayer.activePlayerList)
                 AddInventorySnapshot(player);
-            SendInventories();
         }
 
         private void AddInventorySnapshot(BasePlayer player)
@@ -275,7 +287,7 @@ namespace Oxide.Plugins
             if (!apiRunning || inventoryQueue.Count == 0) return;
             for (int i = 0; i < Math.Min(inventoryQueue.Count, 50); i++)
                 inventoryList.Add(inventoryQueue.Dequeue());
-            var payload = new { inventories = sendList };
+            var payload = new { inventories = inventoryList };
             string body = JsonConvert.SerializeObject(payload, jsonSettings);
             for (int i = 0; i < inventoryList.Count; i++)
             {
