@@ -14,11 +14,7 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (
-      axios.isAxiosError(error) &&
-      error.response?.status === 401 &&
-      !error.config?.url?.includes('/api/auth/login')
-    ) {
+    if (axios.isAxiosError(error) && error.response?.status === 401 && !error.config?.url?.includes('/api/auth/')) {
       tokenStorage.clear()
       window.location.assign('/login')
     }

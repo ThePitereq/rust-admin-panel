@@ -1,5 +1,6 @@
 const TOKEN_KEY = 'rap.token'
 const EXPIRES_KEY = 'rap.expiresAt'
+const ROLE_KEY = 'rap.role'
 
 export const tokenStorage = {
   get(): string | null {
@@ -13,13 +14,19 @@ export const tokenStorage = {
     return token
   },
 
-  set(token: string, expiresAt: string) {
+  set(token: string, expiresAt: string, role = 'Admin') {
     localStorage.setItem(TOKEN_KEY, token)
     localStorage.setItem(EXPIRES_KEY, expiresAt)
+    localStorage.setItem(ROLE_KEY, role)
+  },
+
+  getRole(): string | null {
+    return this.get() ? localStorage.getItem(ROLE_KEY) : null
   },
 
   clear() {
     localStorage.removeItem(TOKEN_KEY)
     localStorage.removeItem(EXPIRES_KEY)
+    localStorage.removeItem(ROLE_KEY)
   },
 }

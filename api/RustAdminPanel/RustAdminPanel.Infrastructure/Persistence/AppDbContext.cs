@@ -9,6 +9,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<PlayerEvent> PlayerEvents => Set<PlayerEvent>();
     public DbSet<InventorySnapshot> InventorySnapshots => Set<InventorySnapshot>();
     public DbSet<InventoryItem> InventoryItems => Set<InventoryItem>();
+    public DbSet<Account> Accounts => Set<Account>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -36,6 +37,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             e.Property(x => x.ItemShortname).HasMaxLength(64).IsRequired();
             e.HasOne(x => x.Snapshot).WithMany(s => s.Items).HasForeignKey(x => x.SnapshotId).OnDelete(DeleteBehavior.Cascade);
+        });
+        b.Entity<Account>(e =>
+        {
+            e.HasIndex(x => x.SteamId).IsUnique();
+            e.Property(x => x.Role).HasConversion<string>().HasMaxLength(16);
         });
     }
 }

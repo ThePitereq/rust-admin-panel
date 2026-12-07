@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import axios from 'axios'
-import { Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
 
 export function LoginPage() {
@@ -14,6 +14,9 @@ export function LoginPage() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+  
+  const [searchParams] = useSearchParams()
+  const steamError = searchParams.get('error') === 'steam'
 
   if (isAuthenticated) return <Navigate to={from} replace />
 
@@ -35,8 +38,7 @@ export function LoginPage() {
     }
   }
 
-  const inputClass =
-    'w-full rounded border border-slate-700 bg-slate-800 px-3 py-2 text-sm outline-none focus:border-amber-400'
+  const inputClass = 'w-full rounded border border-slate-700 bg-slate-800 px-3 py-2 text-sm outline-none focus:border-amber-400'
 
   return (
     <div className="flex min-h-screen items-center justify-center px-4">
@@ -78,6 +80,22 @@ export function LoginPage() {
         >
           {loading ? 'Logging in...' : 'Login'}
         </button>
+        
+        {steamError && <p className="text-sm text-red-400">Steam login was cancelled or failed.</p>}
+
+        <div className="flex items-center gap-3 text-xs text-slate-500">
+          <span className="h-px flex-1 bg-slate-800" />
+          or
+          <span className="h-px flex-1 bg-slate-800" />
+        </div>
+
+        <a
+            href={`${import.meta.env.VITE_API_URL ?? ''}/api/auth/steam/login`}
+            className="block w-full rounded border border-slate-700 bg-slate-800 py-2 text-center text-sm font-semibold text-slate-100 hover:bg-slate-700"
+        >
+          Sign in through Steam
+        </a>
+        
       </form>
     </div>
   )

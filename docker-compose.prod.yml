@@ -31,15 +31,17 @@ services:
       ASPNETCORE_ENVIRONMENT: Production
       ConnectionStrings__Default: Host=db;Port=5432;Database=adminpanel;Username=postgres;Password=${POSTGRES_PASSWORD}
       Database__MigrateOnStartup: "true"
-      Jwt__Key: ${JWT_KEY:?ustaw JWT_KEY w .env}
+      Jwt__Key: ${JWT_KEY:?JWT_KEY not set in .env}
       Jwt__Issuer: RustAdminPanel
       Jwt__Audience: RustAdminPanel
       Jwt__ExpiresMinutes: "480"
-      Admin__Username: ${ADMIN_USERNAME:?ustaw ADMIN_USERNAME w .env}
-      Admin__Password: ${ADMIN_PASSWORD:?ustaw ADMIN_PASSWORD w .env}
-      Ingest__ApiKey: ${INGEST_API_KEY:?ustaw INGEST_API_KEY w .env}
+      Admin__Username: ${ADMIN_USERNAME:?ADMIN_USERNAME not set in .env}
+      Admin__Password: ${ADMIN_PASSWORD:?ADMIN_PASSWORD not set in .env}
+      Ingest__ApiKey: ${INGEST_API_KEY:?INGEST_API_KEY not set in .env}
       ForwardedHeaders__KnownNetworks__0: 172.28.0.0/24
       ForwardedHeaders__KnownNetworks__1: ${TRUSTED_PROXY:-127.0.0.1/32}
+      Frontend__BaseUrl: ${FRONTEND_URL:?FRONTEND_URL not set in .env}
+      Admin__SteamIds__0: ${ADMIN_STEAM_ID:?ADMIN_STEAM_ID not set in .env}
     healthcheck:
       test:
         - CMD

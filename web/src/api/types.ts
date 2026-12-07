@@ -50,3 +50,10 @@ export interface StatsOverview {
   totalEvents: number
   eventsToday: number
 }
+
+export interface SteamLoginResponse {
+  token: string
+  expiresAt: string
+  steamId: string
+  role: 'Player' | 'Broker' | 'Admin'
+}

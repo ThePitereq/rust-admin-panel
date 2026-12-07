@@ -15,6 +15,7 @@ public static class DependencyInjection
         services.AddScoped<IIngestService, IngestService>();
         services.AddScoped<IPlayerService, PlayerService>();
         services.AddScoped<IStatsService, StatsService>();
+        services.AddScoped<IAccountService, AccountService>();
         return services;
     }
 }

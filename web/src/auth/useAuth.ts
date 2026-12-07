@@ -2,7 +2,9 @@ import { createContext, useContext } from 'react'
 
 export interface AuthContextValue {
   isAuthenticated: boolean
+  role: string | null
   login: (username: string, password: string) => Promise<void>
+  loginWithSteamCode: (code: string) => Promise<void>
   logout: () => void
 }
 

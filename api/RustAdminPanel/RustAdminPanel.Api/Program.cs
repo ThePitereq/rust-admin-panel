@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Text;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -5,6 +6,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using RustAdminPanel.Api.Auth;
+using RustAdminPanel.Api.Controllers;
 using RustAdminPanel.Infrastructure;
 using RustAdminPanel.Infrastructure.Persistence;
 using Serilog;
@@ -16,23 +18,47 @@ builder.Services.AddControllers();
 builder.Services.AddScoped<ApiKeyAuthFilter>();
 builder.Services.AddSingleton<JwtTokenService>();
 string jwtKey = builder.Configuration["Jwt:Key"] ?? throw new InvalidOperationException("no Jwt:Key in config");
-builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options => {
-    options.TokenValidationParameters = new()
+builder.Services.AddMemoryCache();
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
     {
-        ValidateIssuer = true,
-        ValidIssuer = builder.Configuration["Jwt:Issuer"],
-        ValidateAudience = true,
-        ValidAudience = builder.Configuration["Jwt:Audience"],
-        ValidateIssuerSigningKey = true,
-        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
-        ValidateLifetime = true,
-        ClockSkew = TimeSpan.FromMinutes(1)
-    };
-});
+        options.TokenValidationParameters = new()
+        {
+            ValidateIssuer = true,
+            ValidIssuer = builder.Configuration["Jwt:Issuer"],
+            ValidateAudience = true,
+            ValidAudience = builder.Configuration["Jwt:Audience"],
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
+            ValidateLifetime = true,
+            ClockSkew = TimeSpan.FromMinutes(1),
+            RoleClaimType = ClaimTypes.Role
+        };
+    })
+    .AddCookie(SteamAuthController.ExternalScheme, o =>
+     {
+         o.Cookie.Name = "rp_external";
+         o.Cookie.SameSite = SameSiteMode.Lax;
+         o.Cookie.HttpOnly = true;
+         o.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+         o.ExpireTimeSpan = TimeSpan.FromMinutes(5);
+     })
+     .AddSteam(o =>
+     {
+         o.SignInScheme = SteamAuthController.ExternalScheme;
+         o.CallbackPath = "/api/auth/steam/signin";
+         o.Events.OnRemoteFailure = context =>
+         {
+             string frontend = builder.Configuration["Frontend:BaseUrl"]!.TrimEnd('/');
+             context.Response.Redirect($"{frontend}/login?error=steam");
+             context.HandleResponse();
+             return Task.CompletedTask;
+         };
+    });
 builder.Services.AddAuthorization();
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
-    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
     options.ForwardLimit = null;
     options.KnownIPNetworks.Clear();
     options.KnownProxies.Clear();

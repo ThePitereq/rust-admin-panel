@@ -7,13 +7,11 @@ namespace RustAdminPanel.Api.Controllers;
 
 [ApiController]
 [Route("api/players")]
-[Authorize]
+[Authorize(Roles = "Admin")]
 public class PlayersController(IPlayerService players) : ControllerBase
 {
     [HttpGet]
-    public async Task<ActionResult<PagedResult<PlayerListItemDto>>> GetAll(
-        [FromQuery] string? search, [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
-        => Ok(await players.GetPlayersAsync(search, page, pageSize, ct));
+    public async Task<ActionResult<PagedResult<PlayerListItemDto>>> GetAll([FromQuery] string? search, [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default) => Ok(await players.GetPlayersAsync(search, page, pageSize, ct));
 
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<PlayerDetailsDto>> GetById(Guid id, CancellationToken ct)
