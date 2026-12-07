@@ -19,6 +19,7 @@ public class IngestService(AppDbContext db) : IIngestService
             Player player = GetOrCreatePlayer(players, dto.SteamId, dto.DisplayName, dto.OccurredAt);
             db.PlayerEvents.Add(new()
             {
+                WipeId = dto.WipeId,
                 Id = Guid.CreateVersion7(),
                 PlayerId = player.Id,
                 Type = Enum.TryParse<PlayerEventType>(dto.Type, ignoreCase: true, out var type) ? type : PlayerEventType.Other,
@@ -48,6 +49,7 @@ public class IngestService(AppDbContext db) : IIngestService
         db.InventorySnapshots.Add(new InventorySnapshot
         {
             Id = Guid.CreateVersion7(),
+            WipeId = request.WipeId,
             PlayerId = player.Id,
             CapturedAt = request.CapturedAt,
             Items = request.Items.Select(i => new InventoryItem

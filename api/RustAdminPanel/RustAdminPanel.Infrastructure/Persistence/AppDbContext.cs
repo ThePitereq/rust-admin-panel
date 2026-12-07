@@ -24,11 +24,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasOne(x => x.Player).WithMany(p => p.Events).HasForeignKey(x => x.PlayerId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(x => new { x.PlayerId, x.OccurredAt });
             e.HasIndex(x => x.OccurredAt);
+            e.HasIndex(x => new { x.WipeId, x.OccurredAt }); 
         });
         b.Entity<InventorySnapshot>(e =>
         {
             e.HasOne(x => x.Player).WithMany(p => p.InventorySnapshots).HasForeignKey(x => x.PlayerId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(x => new { x.PlayerId, x.CapturedAt });
+            e.HasIndex(x => new { x.PlayerId, x.WipeId, x.CapturedAt }); 
         });
         b.Entity<InventoryItem>(e =>
         {

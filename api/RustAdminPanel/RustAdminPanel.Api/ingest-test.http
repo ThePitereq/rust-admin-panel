@@ -10,6 +10,7 @@ X-Api-Key: {{apiKey}}
   "events": [
     {
       "steamId": 76561198000000000,
+      "wipeId": 0,
       "displayName": "TestPlayer",
       "type": "Connected",
       "occurredAt": "2026-11-30T14:00:00Z",
@@ -19,6 +20,7 @@ X-Api-Key: {{apiKey}}
     },
     {
       "steamId": 76561198000000000,
+      "wipeId": 0,
       "displayName": "TestPlayer",
       "type": "Kill",
       "occurredAt": "2026-11-30T14:05:00Z",
@@ -38,6 +40,7 @@ X-Api-Key: {{apiKey}}
 
 {
   "steamId": 76561198000000000,
+  "wipeId": 0,
   "displayName": "TestPlayer",
   "capturedAt": "2026-11-30T14:10:00Z",
   "items": [

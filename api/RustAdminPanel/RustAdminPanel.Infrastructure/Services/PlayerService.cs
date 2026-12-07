@@ -57,6 +57,7 @@ public class PlayerService(AppDbContext db) : IPlayerService
             LastSeen = player.LastSeen,
             RecentEvents = events.Select(e => new PlayerEventDto
             {
+                WipeId = e.WipeId,
                 Id = e.Id,
                 Type = e.Type.ToString(),
                 OccurredAt = e.OccurredAt,
@@ -72,6 +73,7 @@ public class PlayerService(AppDbContext db) : IPlayerService
         return new()
         {
             CapturedAt = snapshot.CapturedAt,
+            WipeId = snapshot.WipeId,
             Items = snapshot.Items.OrderBy(i => i.Slot).Select(i => new InventoryItemDto
             {
                 ItemShortname = i.ItemShortname,

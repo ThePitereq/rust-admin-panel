@@ -24,6 +24,7 @@ public class PlayerDetailsDto
 public class PlayerEventDto
 {
     public Guid Id { get; set; }
+    public long WipeId { get; set; }
     public string Type { get; set; } = string.Empty;
     public DateTime OccurredAt { get; set; }
     public JsonElement Data { get; set; }
@@ -32,6 +33,7 @@ public class PlayerEventDto
 public class InventoryDto
 {
     public DateTime CapturedAt { get; set; }
+    public long WipeId { get; set; }
     public List<InventoryItemDto> Items { get; set; } = new();
 }
 

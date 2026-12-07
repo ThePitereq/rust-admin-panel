@@ -46,6 +46,7 @@ public class StatsServiceTests(PostgresFixture fixture)
 
     private static PlayerEvent NewEvent(Player player, DateTime at) => new()
     {
+        WipeId = 0,
         Id = Guid.CreateVersion7(),
         PlayerId = player.Id,
         Type = PlayerEventType.Kill,

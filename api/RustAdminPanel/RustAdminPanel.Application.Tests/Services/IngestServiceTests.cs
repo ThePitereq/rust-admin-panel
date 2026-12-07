@@ -21,6 +21,7 @@ public class IngestServiceTests(PostgresFixture fixture)
 
     private static IngestEventDto Event(string type, DateTime at, long steamId = SteamId, string name = "ThePitereq", string? dataJson = null) => new()
     {
+        WipeId = 0, //Testing Value
         SteamId = steamId,
         DisplayName = name,
         Type = type,
@@ -120,6 +121,7 @@ public class IngestServiceTests(PostgresFixture fixture)
         TestDatabase testDb = await fixture.CreateDatabaseAsync();
         await using AppDbContext db = testDb.CreateContext();
         await new IngestService(db).IngestInventoryAsync(new() {
+            WipeId = 0,
             SteamId = SteamId,
             DisplayName = "ThePitereq",
             CapturedAt = Utc(14),

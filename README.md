@@ -26,7 +26,7 @@ Work in progress. Implemented so far:
 - [x] GitHub Actions workflow (build and tests for the API, lint and build for the web app)
 - [x] Deployment to a dedicated server (Docker, Nginx reverse proxy, Let's Encrypt)
 - [x] The actual RUST plugin that feeds the API (events are simulated with `.http` files for now)
-- [ ] Plugin performance (batching, bounded queue, retries), idempotent ingest (`eventId`), `WipeId`
+- [x] Plugin performance (batching, bounded queue, retries), idempotent ingest (`eventId`), `WipeId`
 - [ ] Steam login, `Admin` / `Player` roles, public portal split from the private admin host, account deletion
 - [ ] Server-to-plugin command channel, audit log, moderation tools (kick, mute, ban, notes)
 - [ ] Map foundation (map image, coordinate transform, public map with monuments)

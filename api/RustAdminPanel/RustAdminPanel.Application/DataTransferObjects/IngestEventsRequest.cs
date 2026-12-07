@@ -11,8 +11,11 @@ public class IngestEventsRequest
 
 public class IngestEventDto
 {
+    
     [Range(76561197960265729, 76561202255233023)]
     public long SteamId { get; set; }
+    
+    public long WipeId { get; set; }
 
     [Required, MaxLength(64)]
     public string DisplayName { get; set; } = string.Empty;

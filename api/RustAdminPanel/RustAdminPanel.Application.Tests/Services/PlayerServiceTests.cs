@@ -101,6 +101,7 @@ public class PlayerServiceTests(PostgresFixture fixture)
         {
             db.PlayerEvents.Add(new PlayerEvent
             {
+                WipeId = 0,
                 Id = Guid.CreateVersion7(),
                 PlayerId = player.Id,
                 Type = PlayerEventType.Kill,
@@ -128,7 +129,7 @@ public class PlayerServiceTests(PostgresFixture fixture)
             Items = [ new InventoryItem { Id = Guid.CreateVersion7(), ItemShortname = "stone", Amount = 5, Slot = 0 } ]
         });
         db.InventorySnapshots.Add(new InventorySnapshot {
-            Id = Guid.CreateVersion7(), PlayerId = player.Id, CapturedAt = baseTime,
+            Id = Guid.CreateVersion7(), PlayerId = player.Id, CapturedAt = baseTime, WipeId = 0,
             Items = [
                 new InventoryItem { Id = Guid.CreateVersion7(), ItemShortname = "ammo.rifle", Amount = 120, Slot = 3 },
                 new InventoryItem { Id = Guid.CreateVersion7(), ItemShortname = "rifle.ak", Amount = 1, Slot = 1 }
