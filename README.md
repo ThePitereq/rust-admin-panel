@@ -27,7 +27,7 @@ Work in progress. Implemented so far:
 - [x] Deployment to a dedicated server (Docker, Nginx reverse proxy, Let's Encrypt)
 - [x] The actual RUST plugin that feeds the API (events are simulated with `.http` files for now)
 - [x] Plugin performance (batching, bounded queue, retries), idempotent ingest (`eventId`), `WipeId`
-- [ ] Steam login, `Admin` / `Player` roles, public portal split from the private admin host, account deletion
+- [x] Steam login, `Admin` / `Player` roles, public portal split from the private admin host, account deletion
 - [ ] Server-to-plugin command channel, audit log, moderation tools (kick, mute, ban, notes)
 - [ ] Map foundation (map image, coordinate transform, public map with monuments)
 - [ ] Live player positions (10 s), per-viewer filtering, opt-out toggles for self and sleepers
