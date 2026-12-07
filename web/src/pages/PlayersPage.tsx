@@ -56,7 +56,7 @@ export function PlayersPage() {
                     </td>
                     <td className="px-4 py-2 font-mono text-slate-400">{player.steamId}</td>
                     <td className="px-4 py-2 text-slate-400">{formatDateTime(player.firstSeen)} ({formatHowLongAgo(player.firstSeen)})</td>
-                    <td className="px-4 py-2 text-slate-400">{formatDateTime(player.lastSeen)} ({formatHowLongAgo(player.firstSeen)})</td>
+                    <td className="px-4 py-2 text-slate-400">{formatDateTime(player.lastSeen)} ({formatHowLongAgo(player.lastSeen)})</td>
                   </tr>
                 ))}
                 {data.items.length === 0 && (
