@@ -72,9 +72,14 @@ namespace RustAdminPanel.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("PlayerId")
                         .HasColumnType("uuid");
 
+                    b.Property<long>("WipeId")
+                        .HasColumnType("bigint");
+
                     b.HasKey("Id");
 
                     b.HasIndex("PlayerId", "CapturedAt");
+
+                    b.HasIndex("PlayerId", "WipeId", "CapturedAt");
 
                     b.ToTable("InventorySnapshots");
                 });
@@ -128,11 +133,16 @@ namespace RustAdminPanel.Infrastructure.Persistence.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
 
+                    b.Property<long>("WipeId")
+                        .HasColumnType("bigint");
+
                     b.HasKey("Id");
 
                     b.HasIndex("OccurredAt");
 
                     b.HasIndex("PlayerId", "OccurredAt");
+
+                    b.HasIndex("WipeId", "OccurredAt");
 
                     b.ToTable("PlayerEvents");
                 });
