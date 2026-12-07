@@ -13,13 +13,13 @@ export function Pagination({ page, totalPages, onChange }: PaginationProps) {
   return (
     <div className="mt-4 flex items-center justify-center gap-3">
       <button className={buttonClass} disabled={page <= 1} onClick={() => onChange(page - 1)}>
-        Poprzednia
+        Previous
       </button>
       <span className="text-sm text-slate-400">
-        Strona {page} z {totalPages}
+        Page {page} of {totalPages}
       </span>
       <button className={buttonClass} disabled={page >= totalPages} onClick={() => onChange(page + 1)}>
-        Następna
+        Next
       </button>
     </div>
   )

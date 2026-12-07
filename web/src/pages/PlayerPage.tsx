@@ -45,7 +45,7 @@ export function PlayerPage() {
         {inventory.data && (
           <>
             <p className="mb-2 text-xs text-slate-500">
-              Stan z: {formatDateTime(inventory.data.capturedAt)} ({formatHowLongAgo(inventory.data.capturedAt)})
+              Inventory collected {formatDateTime(inventory.data.capturedAt)} ({formatHowLongAgo(inventory.data.capturedAt)})
             </p>
             <div className="overflow-x-auto rounded-lg border border-slate-800">
               <table className="w-full text-left text-sm">
