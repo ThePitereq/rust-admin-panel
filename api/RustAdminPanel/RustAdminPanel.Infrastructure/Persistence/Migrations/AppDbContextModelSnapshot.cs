@@ -178,6 +178,57 @@ namespace RustAdminPanel.Infrastructure.Persistence.Migrations
                     b.ToTable("PlayerEvents");
                 });
 
+            modelBuilder.Entity("RustAdminPanel.Domain.Entities.StatusSnapshot", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CapturedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("OnlineCount")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("SleeperCount")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("WipeId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CapturedAt");
+
+                    b.HasIndex("WipeId", "CapturedAt");
+
+                    b.ToTable("StatusSnapshots");
+                });
+
+            modelBuilder.Entity("RustAdminPanel.Domain.Entities.Wipe", b =>
+                {
+                    b.Property<long>("WipeId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("MapSeed")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("MapSize")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("MapUrl")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<DateTime>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("WipeId");
+
+                    b.ToTable("Wipes");
+                });
+
             modelBuilder.Entity("RustAdminPanel.Domain.Entities.InventoryItem", b =>
                 {
                     b.HasOne("RustAdminPanel.Domain.Entities.InventorySnapshot", "Snapshot")

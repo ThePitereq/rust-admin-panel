@@ -41,12 +41,38 @@ public class IngestService(AppDbContext db) : IIngestService
         return request.Inventories.Count;
     }
 
+    public async Task IngestStatusAsync(IngestStatusRequest request, CancellationToken ct)
+    {
+        db.StatusSnapshots.Add(new()
+        {
+            Id = Guid.CreateVersion7(),
+            WipeId = request.WipeId,
+            CapturedAt = request.CapturedAt,
+            OnlineCount = request.OnlineCount,
+            SleeperCount = request.SleeperCount,
+        });
+        Wipe? wipe = await db.Wipes.FindAsync([request.WipeId], ct);
+        if (wipe is null)
+        {
+            wipe = new()
+            {
+                WipeId = request.WipeId,
+                StartedAt = request.CapturedAt,
+            };
+            db.Wipes.Add(wipe);
+        }
+        wipe.MapSize = request.MapSize;
+        wipe.MapSeed = request.MapSeed;
+        wipe.MapUrl = request.MapUrl;
+        await db.SaveChangesAsync(ct);
+    }
+
     public async Task IngestInventoryAsync(IngestInventoryRequest request, CancellationToken ct) => await IngestInventoriesAsync(new() { Inventories = [ request ] }, ct);
     
     private void AddSnapshot(Dictionary<long, Player> players, IngestInventoryRequest request)
     {
         Player player = GetOrCreatePlayer(players, request.SteamId, request.DisplayName, request.CapturedAt);
-        db.InventorySnapshots.Add(new InventorySnapshot
+        db.InventorySnapshots.Add(new()
         {
             Id = Guid.CreateVersion7(),
             WipeId = request.WipeId,

@@ -10,6 +10,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<InventorySnapshot> InventorySnapshots => Set<InventorySnapshot>();
     public DbSet<InventoryItem> InventoryItems => Set<InventoryItem>();
     public DbSet<Account> Accounts => Set<Account>();
+    public DbSet<StatusSnapshot> StatusSnapshots => Set<StatusSnapshot>();
+    public DbSet<Wipe> Wipes => Set<Wipe>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -42,6 +44,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             e.HasIndex(x => x.SteamId).IsUnique();
             e.Property(x => x.Role).HasConversion<string>().HasMaxLength(16);
+        });
+        b.Entity<StatusSnapshot>(e =>
+        {
+            e.HasIndex(x => x.CapturedAt);
+            e.HasIndex(x => new { x.WipeId, x.CapturedAt }); 
+        });
+        b.Entity<Wipe>(e =>
+        {
+            e.HasKey(x => x.WipeId);
+            e.Property(x => x.WipeId).ValueGeneratedNever();
+            e.Property(x => x.MapUrl).HasMaxLength(256);
         });
     }
 }

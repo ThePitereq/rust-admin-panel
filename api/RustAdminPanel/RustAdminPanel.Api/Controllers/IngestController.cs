@@ -30,4 +30,11 @@ public class IngestController(IIngestService ingestService) : ControllerBase
         int accepted = await ingestService.IngestInventoriesAsync(request, ct);
         return Ok(new { accepted });
     }
+
+    [HttpPost("status")]
+    public async Task<IActionResult> Status(IngestStatusRequest request, CancellationToken ct)
+    {
+        await ingestService.IngestStatusAsync(request, ct);
+        return Ok();
+    }
 }
