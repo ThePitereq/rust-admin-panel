@@ -201,6 +201,89 @@ Decided so far (they drive the authorisation model, so every position-related fe
 - **Deletion:** a player can delete their account and all linked data. Each milestone that adds data must extend the deletion.
 - **Not planned:** notifications and multi-account detection.
 
+## Deployment
+
+Production runs `docker-compose.prod.yml` (web, api, db) on a single Linux container behind
+[Nginx Proxy Manager](https://nginxproxymanager.com/) (NPM), which terminates TLS. The RUST server runs on another
+machine in the same private network.
+
+```
+Browsers ──HTTPS──> rust.<domain> ─────────┐
+                                           ├──> NPM ──HTTP──> web (nginx) ──> /api/* ──> api ──> db
+RUST plugin ─HTTPS─> rust-ingest.<domain> ─┘     (TLS)          static files
+                    (private DNS, game server only)
+```
+
+### Two host names
+
+The panel and the ingest are published under separate names, so the ingest is never reachable from the internet.
+
+| Host | Used by | DNS | NPM rules |
+|---|---|---|---|
+| `rust.<domain>` | browsers | public address | public; `/api/ingest/` returns 403 |
+| `rust-ingest.<domain>` | RUST plugin | private address of NPM, not proxied by Cloudflare | access list: game server only; everything except `/api/ingest/` and `/api/health` returns 404 |
+
+An `allow <game server IP>` rule on the public host would not work: traffic from the game server to the public
+address comes back through hairpin NAT (or through Cloudflare) with a different source address.
+
+Both proxy hosts point to the `web` container (`WEB_BIND:WEB_PORT`). Advanced configuration in NPM:
+
+```nginx
+# rust.<domain>
+client_max_body_size 10m;
+location ^~ /api/ingest/ { return 403; }
+```
+
+```nginx
+# rust-ingest.<domain>
+client_max_body_size 10m;
+location ~ ^/(?!api/ingest/|api/health$) { return 404; }
+```
+
+`/api/health` must stay open on the ingest host, because the plugin checks it on start and enables sending only
+after a `200`.
+
+If the public host goes through the Cloudflare proxy, NPM must restore the client address with
+`real_ip_header CF-Connecting-IP` and `set_real_ip_from` for every range listed on
+<https://www.cloudflare.com/ips/>. Without it the rate limiter sees Cloudflare instead of the users.
+
+### Environment
+
+`docker-compose.prod.yml` reads its secrets from `.env` next to it (git-ignored, `chmod 600`). Start from
+`.env.example`:
+
+| Variable | Meaning |
+|---|---|
+| `POSTGRES_PASSWORD` | Database password |
+| `JWT_KEY` | JWT signing key, at least 32 characters |
+| `INGEST_API_KEY` | Key the plugin sends in `X-Api-Key` |
+| `WEB_BIND`, `WEB_PORT` | Address and port the `web` container listens on (reached by NPM) |
+| `TRUSTED_PROXY` | NPM address as CIDR, trusted for `X-Forwarded-*` together with the Docker network |
+| `FRONTEND_URL` | Public panel address, e.g. `https://rust.<domain>` (Steam sign-in redirects here) |
+| `ADMIN_STEAM_ID` | SteamID of the administrator (more admins: `Admin__SteamIds__1`, ... in compose) |
+
+The server needs outbound HTTPS to `steamcommunity.com`, because the API verifies every Steam sign-in there.
+
+### Updating
+
+```bash
+cd /opt/rustpanel
+# back up the database first, always before a release with a new migration
+docker compose -f docker-compose.prod.yml exec -T db pg_dump -U postgres adminpanel > backup-$(date +%F).sql
+git pull
+docker compose -f docker-compose.prod.yml --env-file .env up -d --build
+docker compose -f docker-compose.prod.yml ps
+docker image prune -f
+```
+
+Migrations are applied by the API on start (`Database__MigrateOnStartup`). Changing an already deployed migration
+is not allowed; add a new one instead.
+
+### Plugin
+
+`RustPanelAPI.cs` goes to the RUST server's plugin folder. In its config set `API URL` to
+`https://rust-ingest.<domain>` (no trailing slash) and `API Key` to the value of `INGEST_API_KEY`.
+
 ## Tests
 
 ```powershell

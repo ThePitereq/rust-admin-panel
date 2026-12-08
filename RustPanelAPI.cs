@@ -370,7 +370,7 @@ namespace Oxide.Plugins
         private class PluginConfig
         {
             [JsonProperty("API URL")]
-            public string url = "https://rust.thepitereq.dev";
+            public string url = "https://rust-ingest.thepitereq.dev";
 
             [JsonProperty("API Key")]
             public string apiKey = "fill-it-up";
