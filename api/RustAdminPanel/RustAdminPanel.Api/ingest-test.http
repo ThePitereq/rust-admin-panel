@@ -61,6 +61,21 @@ X-Api-Key: {{apiKey}}
   ]
 }
 
+### Server Status
+POST {{host}}/api/ingest/status
+Content-Type: application/json
+X-Api-Key: {{apiKey}}
+
+{
+  "wipeId": 784567664,
+  "capturedAt": "2026-12-08T18:45:00Z",
+  "mapSize": 4500,
+  "mapSeed": 153400420,
+  "mapUrl": "",
+  "onlineCount": 67,
+  "sleeperCount": 420
+}
+
 ### No API Key Check
 POST {{host}}/api/ingest/events
 Content-Type: application/json

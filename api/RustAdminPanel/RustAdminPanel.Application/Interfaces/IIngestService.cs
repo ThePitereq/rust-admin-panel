@@ -9,4 +9,6 @@ public interface IIngestService
     Task IngestInventoryAsync(IngestInventoryRequest request, CancellationToken ct);
     
     Task<int> IngestInventoriesAsync(IngestInventoriesRequest request, CancellationToken ct);
+    
+    Task IngestStatusAsync(IngestStatusRequest request, CancellationToken ct);
 }

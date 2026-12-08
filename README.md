@@ -137,6 +137,7 @@ The Vite dev server proxies `/api` to the API, so no CORS setup is needed.
 | POST | `/api/ingest/events` | API key | Batch of player events (up to 500) |
 | POST | `/api/ingest/inventory` | API key | Inventory snapshot of one player |
 | POST | `/api/ingest/inventories` | API key | Batch of inventory snapshots (up to 50) |
+| POST | `/api/ingest/status` | API key | Server status sample (online, sleepers), upserts wipe info (map size, seed, URL) |
 | GET | `/api/players` | JWT | Paged list, `search`, `page`, `pageSize` |
 | GET | `/api/players/{id}` | JWT | Player profile with the 50 latest events |
 | GET | `/api/players/{id}/inventory` | JWT | Latest inventory snapshot |
