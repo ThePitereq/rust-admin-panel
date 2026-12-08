@@ -1,4 +1,5 @@
 ﻿using Microsoft.EntityFrameworkCore;
+using RustAdminPanel.Application.DataTransferObjects;
 using RustAdminPanel.Application.Interfaces;
 using RustAdminPanel.Domain.Entities;
 using RustAdminPanel.Domain.Enums;
@@ -21,5 +22,25 @@ public class AccountService(AppDbContext db) : IAccountService
         account.LastLoginAt = now;
         await db.SaveChangesAsync(ct);
         return account;
+    }
+
+    public async Task<AccountDto?> GetAsync(long steamId, CancellationToken ct) =>
+        await db.Accounts.AsNoTracking().Where(a => a.SteamId == steamId)
+            .Select(a => new AccountDto
+            {
+                SteamId = a.SteamId.ToString(),
+                Role = a.Role.ToString(),
+                CreatedAt = a.CreatedAt,
+                LastLoginAt = a.LastLoginAt
+            })
+            .SingleOrDefaultAsync(ct);
+
+    public async Task<bool> DeleteAsync(long steamId, CancellationToken ct)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        int accounts = await db.Accounts.Where(a => a.SteamId == steamId).ExecuteDeleteAsync(ct);
+        await db.Players.Where(p => p.SteamId == steamId).ExecuteDeleteAsync(ct);
+        await transaction.CommitAsync(ct);
+        return accounts > 0;
     }
 }

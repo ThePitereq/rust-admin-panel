@@ -1,5 +1,5 @@
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { useAuth } from '../auth/useAuth'
+import { NavLink, Outlet } from 'react-router-dom'
+import { AccountMenu } from './AccountMenu'
 
 const linkClass = ({ isActive }: { isActive: boolean }) =>
   `rounded px-3 py-1.5 text-sm font-medium ${
@@ -7,13 +7,6 @@ const linkClass = ({ isActive }: { isActive: boolean }) =>
   }`
 
 export function Layout() {
-  const { logout } = useAuth()
-  const navigate = useNavigate()
-
-  function handleLogout() {
-    logout()
-    navigate('/login')
-  }
 
   return (
     <div className="min-h-screen">
@@ -28,12 +21,7 @@ export function Layout() {
               Players
             </NavLink>
           </nav>
-          <button
-            onClick={handleLogout}
-            className="ml-auto rounded px-3 py-1.5 text-sm text-slate-300 hover:bg-slate-800"
-          >
-            Log Out
-          </button>
+          <AccountMenu />
         </div>
       </header>
       <main className="mx-auto max-w-6xl px-4 py-6">

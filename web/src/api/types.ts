@@ -52,3 +52,10 @@ export interface SteamLoginResponse {
   steamId: string
   role: 'Player' | 'Broker' | 'Admin'
 }
+
+export interface AccountInfo {
+  steamId: string
+  role: string
+  createdAt: string
+  lastLoginAt: string
+}

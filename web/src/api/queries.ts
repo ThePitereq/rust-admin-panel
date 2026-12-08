@@ -1,5 +1,5 @@
 import axios from 'axios'
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
 import { api } from './client'
 import type {
   Inventory,
@@ -7,6 +7,7 @@ import type {
   PlayerDetails,
   PlayerListItem,
   StatsOverview,
+  AccountInfo,
 } from './types'
 
 export function useStats() {
@@ -47,6 +48,23 @@ export function usePlayerInventory(id: string) {
         if (axios.isAxiosError(error) && error.response?.status === 404) return null
         throw error
       }
+    },
+  })
+}
+
+export function useAccount(enabled: boolean) {
+  return useQuery({
+    queryKey: ['account'],
+    queryFn: async () => (await api.get<AccountInfo>('/api/account')).data,
+    enabled,
+    staleTime: 60_000,
+  })
+}
+
+export function useDeleteAccount() {
+  return useMutation({
+    mutationFn: async () => {
+      await api.delete('/api/account')
     },
   })
 }
