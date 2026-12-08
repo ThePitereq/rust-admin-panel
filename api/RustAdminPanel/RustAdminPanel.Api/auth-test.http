@@ -1,15 +1,7 @@
 @host = http://localhost:5115
 
-### Login
-POST {{host}}/api/auth/login
-Content-Type: application/json
-
-{
-  "username": "admin",
-  "password": "fill-it-up"
-}
-
-> {% client.global.set("token", response.body.token); %}
+# Sign in through Steam in the panel and copy rap.token from the browser local storage.
+@token = paste-token-here
 
 ### Dashboard
 GET {{host}}/api/stats/overview

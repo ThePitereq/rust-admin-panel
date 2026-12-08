@@ -1,8 +1,3 @@
-export interface LoginResponse {
-  token: string
-  expiresAt: string
-}
-
 export interface PagedResult<T> {
   items: T[]
   page: number

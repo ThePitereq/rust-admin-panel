@@ -89,7 +89,8 @@ Copy `api/RustAdminPanel/RustAdminPanel.Api/appsettings.Development.example.json
 | Key | Meaning |
 |---|---|
 | `Jwt:Key` | Signing key for JWT tokens, at least 32 characters |
-| `Admin:Username`, `Admin:Password` | The single admin account used to log in to the panel |
+| `Admin:SteamIds` | SteamIDs that get the `Admin` role after signing in through Steam |
+| `Frontend:BaseUrl` | Address of the web app, where the API redirects after the Steam sign-in |
 | `Ingest:ApiKey` | Key the RUST plugin sends in the `X-Api-Key` header |
 
 Use different values in any non-local environment (environment variables such as `Jwt__Key` work as well).
@@ -117,20 +118,22 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173` and log in with the admin credentials from your configuration.
+Open `http://localhost:5173` and sign in through Steam with an account listed in `Admin:SteamIds`.
 The Vite dev server proxies `/api` to the API, so no CORS setup is needed.
 
 ### 6. Feed it some data
 
 `api/RustAdminPanel/RustAdminPanel.Api/ingest-test.http` contains ready-made requests that simulate the plugin
 (set the API key at the top of the file). They can be run from Rider's HTTP client.
-`auth-test.http` covers the login and read endpoints.
+`auth-test.http` covers the read endpoints (paste a token from the panel's local storage at the top of the file).
 
 ## API overview
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| POST | `/api/auth/login` | none | Exchange admin credentials for a JWT |
+| GET | `/api/auth/steam/login` | none | Redirect to the Steam sign-in page |
+| GET | `/api/auth/steam/callback` | Steam | Create or update the account, redirect to the panel with a one-time code |
+| POST | `/api/auth/steam/exchange` | one-time code | Exchange the code for a JWT |
 | POST | `/api/ingest/events` | API key | Batch of player events (up to 500) |
 | POST | `/api/ingest/inventory` | API key | Inventory snapshot of one player |
 | POST | `/api/ingest/inventories` | API key | Batch of inventory snapshots (up to 50) |
@@ -148,7 +151,8 @@ The Vite dev server proxies `/api` to the API, so no CORS setup is needed.
 - **SteamID handling.** SteamIDs are stored as `bigint` in the database and `long` in the backend. API responses
   return them as strings, because JavaScript cannot represent 64-bit integers exactly.
 - **Timestamps** are stored as `timestamptz`, so the plugin should send UTC times (ISO 8601 with a `Z` suffix).
-- **Two kinds of auth.** The plugin uses a static API key, the panel uses a short-lived JWT obtained by logging in.
+- **Two kinds of auth.** The plugin uses a static API key, the panel uses a short-lived JWT obtained by
+  signing in through Steam (one-time code exchange, so the token never appears in a URL).
 
 ## Roadmap
 

@@ -43,7 +43,7 @@ export function EventSummary({ type, data }: { type: string; data: unknown }) {
       )
     }
     case 'Connected':
-      return <span>Connected {d.ip !== undefined && <> from IP <b>{String(d.ip)}</b></>}</span>
+      return <span>Connected</span>
     case 'Disconnected':
       return <span>Disconnected {d.reason !== undefined && <> (Reason: {String(d.reason)})</>}</span>
     default:

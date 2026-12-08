@@ -95,14 +95,7 @@ namespace Oxide.Plugins
             }
         }
 
-        private void OnPlayerConnected(BasePlayer player)
-        {
-            string fixedIp = player.net?.connection?.ipaddress ?? "";
-            int colon = fixedIp.LastIndexOf(':');
-            if (colon > 0)
-                fixedIp = fixedIp.Substring(0, colon);
-            AddBasicIngest(player, "Connected", new { ip = fixedIp } );
-        }
+        private void OnPlayerConnected(BasePlayer player) => AddBasicIngest(player, "Connected", new { });
 
         private void OnPlayerDisconnected(BasePlayer player, string dcReason) => AddBasicIngest(player, "Disconnected", new { reason = dcReason } );
 

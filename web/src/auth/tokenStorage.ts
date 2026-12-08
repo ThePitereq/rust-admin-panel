@@ -14,7 +14,7 @@ export const tokenStorage = {
     return token
   },
 
-  set(token: string, expiresAt: string, role = 'Admin') {
+  set(token: string, expiresAt: string, role: string) {
     localStorage.setItem(TOKEN_KEY, token)
     localStorage.setItem(EXPIRES_KEY, expiresAt)
     localStorage.setItem(ROLE_KEY, role)
