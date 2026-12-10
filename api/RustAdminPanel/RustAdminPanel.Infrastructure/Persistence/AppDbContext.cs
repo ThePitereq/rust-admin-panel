@@ -12,11 +12,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Account> Accounts => Set<Account>();
     public DbSet<StatusSnapshot> StatusSnapshots => Set<StatusSnapshot>();
     public DbSet<Wipe> Wipes => Set<Wipe>();
+    public DbSet<MapMarker> MapMarkers => Set<MapMarker>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
         b.Entity<Player>(e =>
         {
+            e.Property(x => x.AvatarHash).HasMaxLength(64);
             e.HasIndex(p => p.SteamId).IsUnique();
             e.Property(p => p.DisplayName).HasMaxLength(64).IsRequired();
         });
@@ -55,6 +57,15 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasKey(x => x.WipeId);
             e.Property(x => x.WipeId).ValueGeneratedNever();
             e.Property(x => x.MapUrl).HasMaxLength(256);
+        });
+        b.Entity<MapMarker>(e =>
+        {
+            e.HasKey(x => new { x.Type, x.Key });
+            e.HasIndex(x => x.WipeId);
+            e.Property(x => x.Type).HasConversion<string>().HasMaxLength(32);
+            e.Property(x => x.Key).HasMaxLength(64);
+            e.Property(x => x.Label).HasMaxLength(64);
+            e.Property(x => x.Details).HasColumnType("jsonb");
         });
     }
 }

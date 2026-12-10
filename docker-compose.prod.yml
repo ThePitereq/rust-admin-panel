@@ -36,10 +36,14 @@ services:
       Jwt__Audience: RustAdminPanel
       Jwt__ExpiresMinutes: "480"
       Ingest__ApiKey: ${INGEST_API_KEY:?INGEST_API_KEY not set in .env}
+      Steam__ApiKey: ${STEAM_API_KEY:-}
       ForwardedHeaders__KnownNetworks__0: 172.28.0.0/24
       ForwardedHeaders__KnownNetworks__1: ${TRUSTED_PROXY:-127.0.0.1/32}
+      Assets__StoragePath: /app/data/assets
       Frontend__BaseUrl: ${FRONTEND_URL:?FRONTEND_URL not set in .env}
       Admin__SteamIds__0: ${ADMIN_STEAM_ID:?ADMIN_STEAM_ID not set in .env}
+    volumes:
+      - assets:/app/data
     healthcheck:
       test:
         - CMD
@@ -67,3 +71,4 @@ networks:
         - subnet: 172.28.0.0/24
 volumes:
   pgdata:
+  assets:

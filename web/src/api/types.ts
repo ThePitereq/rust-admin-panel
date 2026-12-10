@@ -59,3 +59,28 @@ export interface AccountInfo {
   createdAt: string
   lastLoginAt: string
 }
+
+export interface MapInfo {
+  wipeId: string
+  mapSize: number
+  imageUrl: string | null
+}
+
+export type MarkerType =
+  | 'Player'
+  | 'Sleeper'
+  | 'Waypoint'
+  | 'VirtualQuarry'
+  | 'MonumentMutation'
+  | 'RaidableBase'
+  | 'Monument'
+
+export interface MarkerDto {
+  type: MarkerType
+  key: string
+  x: number
+  z: number
+  label: string
+  details: Record<string, string>
+  avatarUrl: string | null
+}

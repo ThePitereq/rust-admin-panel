@@ -8,6 +8,8 @@ import type {
   PlayerListItem,
   StatsOverview,
   AccountInfo,
+  MapInfo,
+  MarkerDto,
 } from './types'
 
 export function useStats() {
@@ -49,6 +51,29 @@ export function usePlayerInventory(id: string) {
         throw error
       }
     },
+  })
+}
+
+export function useMapInfo() {
+  return useQuery({
+    queryKey: ['map'],
+    queryFn: async () => {
+      try {
+        return (await api.get<MapInfo>('/api/map')).data
+      } catch (error) {
+        if (axios.isAxiosError(error) && error.response?.status === 404) return null
+        throw error
+      }
+    },
+    refetchInterval: (query) => (query.state.data?.imageUrl ? 5 * 60_000 : 10_000),
+  })
+}
+
+export function useMapMarkers() {
+  return useQuery({
+    queryKey: ['map', 'markers'],
+    queryFn: async () => (await api.get<MarkerDto[]>('/api/map/markers')).data,
+    refetchInterval: 2_500,
   })
 }
 

@@ -7,14 +7,17 @@ node_modules/
 dist/
 .env
 
-# Lokalne sekrety (wzor: appsettings.Development.example.json)
+# My dev config
 appsettings.Development.json
 
-# Wyniki testow i pokrycia
+# Test results and logs
 TestResults/
 coverage/
 *.log
 
-# Pliki srodowiskowe (szablon .env.example zostaje w repo)
+# Env files
 .env.*
 !.env.example
+
+# Downloaded web assets
+api/RustAdminPanel/RustAdminPanel.Api/data/

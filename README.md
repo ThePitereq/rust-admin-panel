@@ -49,6 +49,8 @@ Work in progress. Implemented so far:
 
 **Tests and tooling:** xUnit, FluentAssertions, Moq, Testcontainers, Docker Compose, GitHub Actions
 
+**AI assistance:** Claude Code, used for Tailwind CSS styling, website layout, bug hunting, documentation and descriptions, and speeding up repetitive work
+
 ## Repository layout
 
 ```
@@ -92,6 +94,8 @@ Copy `api/RustAdminPanel/RustAdminPanel.Api/appsettings.Development.example.json
 | `Admin:SteamIds` | SteamIDs that get the `Admin` role after signing in through Steam |
 | `Frontend:BaseUrl` | Address of the web app, where the API redirects after the Steam sign-in |
 | `Ingest:ApiKey` | Key the RUST plugin sends in the `X-Api-Key` header |
+| `Steam:ApiKey` | Optional Steam Web API key, used to fetch player avatars; without it the default avatar is shown |
+| `Assets:StoragePath` | Folder for files the API downloads (map images, avatars...), default `data/assets` |
 
 Use different values in any non-local environment (environment variables such as `Jwt__Key` work as well).
 
@@ -138,6 +142,11 @@ The Vite dev server proxies `/api` to the API, so no CORS setup is needed.
 | POST | `/api/ingest/inventory` | API key | Inventory snapshot of one player |
 | POST | `/api/ingest/inventories` | API key | Batch of inventory snapshots (up to 50) |
 | POST | `/api/ingest/status` | API key | Server status sample (online, sleepers), upserts wipe info (map size, seed, URL) |
+| POST | `/api/ingest/markers` | API key | Add or move map markers (up to 500), each with a lifetime |
+| POST | `/api/ingest/markers/remove` | API key | Remove markers by type and key |
+| GET | `/api/map` | none | Current map: wipe, size and the address of the stored image (null until downloaded) |
+| GET | `/api/map/markers` | optional JWT | Markers of the current wipe the viewer may see |
+| GET | `/api/assets/{kind}/{key}` | none | A stored file (`map/<wipeId>`, `avatar/<steamId>`), cached by the browser |
 | GET | `/api/players` | JWT | Paged list, `search`, `page`, `pageSize` |
 | GET | `/api/players/{id}` | JWT | Player profile with the 50 latest events |
 | GET | `/api/players/{id}/inventory` | JWT | Latest inventory snapshot |
@@ -152,6 +161,19 @@ The Vite dev server proxies `/api` to the API, so no CORS setup is needed.
 - **SteamID handling.** SteamIDs are stored as `bigint` in the database and `long` in the backend. API responses
   return them as strings, because JavaScript cannot represent 64-bit integers exactly.
 - **Timestamps** are stored as `timestamptz`, so the plugin should send UTC times (ISO 8601 with a `Z` suffix).
+- **Downloaded files (assets).** External files (map image, later avatars and item icons) are fetched once by
+  the API and served from its own storage, so visitors never contact the game's file server (that also keeps the
+  CSP closed to outside hosts). `IAssetService.Request(kind, key, url)` downloads the file in the background unless
+  it is already on disk; the file itself is the only state (no database table). A failed download is logged and
+  tried again on the next request, which for the map is the next status sample. A stored file is never replaced, so
+  the key must change when the content changes. The URL comes from the plugin, so each kind has a policy in
+  `AssetPolicies` (https only, listed hosts, size limit, JPEG/PNG checked by file signature, no redirects, cache
+  time). Collecting a new kind of file means adding an `AssetKind` value and one policy entry.
+- **Map markers.** Everything on the map is one table keyed by `(Type, Key)` holding the latest state. The plugin
+  re-sends a marker to move it and keep it alive; once `lifetimeSeconds` passes without an update it is no longer
+  returned (0 = until removed or the wipe ends). The web app picks the look from the type (`markerStyles.ts`).
+  Until team and friend visibility exists, `Player` and `Sleeper` markers are returned only to admins and to the
+  player themselves.
 - **Two kinds of auth.** The plugin uses a static API key, the panel uses a short-lived JWT obtained by
   signing in through Steam (one-time code exchange, so the token never appears in a URL).
 
@@ -166,7 +188,7 @@ signed in with Steam. Planned milestones, in order:
 | M9 | Steam login, roles, public/private split | Steam OpenID, roles `Admin` / `Player`, admin SteamID allow-list, one-time code exchanged for a JWT, public portal host separated from the private admin and ingest host, rate limiting, account and data deletion |
 | M10 | Command channel, audit log, moderation | Server-to-plugin command queue (long polling or WebRCON), idempotent execution, audit log, kick / mute / ban and player notes |
 | M11 | Map foundation | Map image uploaded by the plugin and cached, coordinate transform, public empty map with monuments (Leaflet, `CRS.Simple`) |
-| M12 | Live positions | Positions every 10 s, server-side per-viewer filtering, SignalR push, opt-out toggles for own position and for sleepers, admins see everyone |
+| M12 | Live positions | Positions every 10 s, server-side per-viewer filtering, SignalR push, opt-out toggles for own position and for sleepers, admins see everyone, Steam avatars (done: looked up at most daily, stored and served by the API) |
 | M13 | Public events map | Click a monument to see its current crate count, cargo ship icon, Chinook crate marker (no airdrops) |
 | M14 | Public stats and server metrics | Ready-made statistics sent periodically by the plugin (leaderboards per wipe), server FPS and player count |
 | M15 | Movement heatmap | Positions aggregated into a coarse grid per wipe by a background service, heatmap overlay on the map |
@@ -261,6 +283,7 @@ If the public host goes through the Cloudflare proxy, NPM must restore the clien
 | `WEB_BIND`, `WEB_PORT` | Address and port the `web` container listens on (reached by NPM) |
 | `TRUSTED_PROXY` | NPM address as CIDR, trusted for `X-Forwarded-*` together with the Docker network |
 | `FRONTEND_URL` | Public panel address, e.g. `https://rust.<domain>` (Steam sign-in redirects here) |
+| `STEAM_API_KEY` | Optional, for player avatars (https://steamcommunity.com/dev/apikey) |
 | `ADMIN_STEAM_ID` | SteamID of the administrator (more admins: `Admin__SteamIds__1`, ... in compose) |
 
 The server needs outbound HTTPS to `steamcommunity.com`, because the API verifies every Steam sign-in there.
@@ -276,6 +299,9 @@ docker compose -f docker-compose.prod.yml --env-file .env up -d --build
 docker compose -f docker-compose.prod.yml ps
 docker image prune -f
 ```
+
+Downloaded files live in the `assets` Docker volume (`/app/data`). They can always be fetched again from their
+source URLs, so the volume is not critical to back up.
 
 Migrations are applied by the API on start (`Database__MigrateOnStartup`). Changing an already deployed migration
 is not allowed; add a new one instead.

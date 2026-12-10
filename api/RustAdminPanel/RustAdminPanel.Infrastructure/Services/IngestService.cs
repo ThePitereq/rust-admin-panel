@@ -1,3 +1,4 @@
+﻿using System.Globalization;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using RustAdminPanel.Application.DataTransferObjects;
@@ -8,7 +9,7 @@ using RustAdminPanel.Infrastructure.Persistence;
 
 namespace RustAdminPanel.Infrastructure.Services;
 
-public class IngestService(AppDbContext db) : IIngestService
+public class IngestService(AppDbContext db, IAssetService? assets = null) : IIngestService
 {
     public async Task<int> IngestEventsAsync(IngestEventsRequest request, CancellationToken ct)
     {
@@ -65,6 +66,8 @@ public class IngestService(AppDbContext db) : IIngestService
         wipe.MapSeed = request.MapSeed;
         wipe.MapUrl = request.MapUrl;
         await db.SaveChangesAsync(ct);
+        if (assets is not null && request.MapUrl.Length > 0)
+            assets.Request(AssetKind.Map, request.WipeId.ToString(CultureInfo.InvariantCulture), request.MapUrl);
     }
 
     public async Task IngestInventoryAsync(IngestInventoryRequest request, CancellationToken ct) => await IngestInventoriesAsync(new() { Inventories = [ request ] }, ct);

@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Mvc;
 using RustAdminPanel.Api.Auth;
 using RustAdminPanel.Application.DataTransferObjects;
 using RustAdminPanel.Application.Interfaces;
@@ -8,7 +8,7 @@ namespace RustAdminPanel.Api.Controllers;
 [ApiController]
 [Route("api/ingest")]
 [ServiceFilter(typeof(ApiKeyAuthFilter))]
-public class IngestController(IIngestService ingestService) : ControllerBase
+public class IngestController(IIngestService ingestService, IMarkerService markerService) : ControllerBase
 {
     [HttpPost("events")]
     public async Task<IActionResult> Events(IngestEventsRequest request, CancellationToken ct)
@@ -35,6 +35,20 @@ public class IngestController(IIngestService ingestService) : ControllerBase
     public async Task<IActionResult> Status(IngestStatusRequest request, CancellationToken ct)
     {
         await ingestService.IngestStatusAsync(request, ct);
+        return Ok();
+    }
+
+    [HttpPost("markers")]
+    public async Task<IActionResult> Markers(IngestMarkersRequest request, CancellationToken ct)
+    {
+        await markerService.UpsertAsync(request, ct);
+        return Ok();
+    }
+
+    [HttpPost("markers/remove")]
+    public async Task<IActionResult> RemoveMarkers(RemoveMarkersRequest request, CancellationToken ct)
+    {
+        await markerService.RemoveAsync(request, ct);
         return Ok();
     }
 }

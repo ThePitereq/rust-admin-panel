@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using System.Globalization;
+using Microsoft.EntityFrameworkCore;
 using RustAdminPanel.Application.DataTransferObjects;
 using RustAdminPanel.Application.Interfaces;
 using RustAdminPanel.Domain.Entities;
@@ -40,6 +41,8 @@ public class AccountService(AppDbContext db) : IAccountService
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         int accounts = await db.Accounts.Where(a => a.SteamId == steamId).ExecuteDeleteAsync(ct);
         await db.Players.Where(p => p.SteamId == steamId).ExecuteDeleteAsync(ct);
+        string key = steamId.ToString(CultureInfo.InvariantCulture);
+        await db.MapMarkers.Where(m => (m.Type == MarkerType.Player || m.Type == MarkerType.Sleeper) && m.Key == key).ExecuteDeleteAsync(ct);
         await transaction.CommitAsync(ct);
         return accounts > 0;
     }

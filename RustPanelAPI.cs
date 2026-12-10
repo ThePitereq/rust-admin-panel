@@ -47,9 +47,12 @@ namespace Oxide.Plugins
         {
             headers["X-Api-Key"] = config.apiKey;
             headers["Content-Type"] = "application/json";
-            wipeId = SaveRestore.SaveCreatedTime.ToFileTimeUtc();
+            wipeId = SaveRestore.SaveCreatedTime.ToFileTimeUtc() / TimeSpan.TicksPerSecond * TimeSpan.TicksPerSecond;
             GetResponse();
             timer.Every(10f, SendEvents);
+            timer.Every(60f, SendStatus);
+            timer.Every(5f, SendPlayerMarkers);
+            timer.Every(60f, SendSleeperMarkers);
             EnableInventoryLookup();
         }
 
@@ -71,6 +74,9 @@ namespace Oxide.Plugins
                 }
                 Puts("RustAdminPanel reached. Enabling API sending requests...");
                 TryToggleAPI(true);
+                SendStatus();
+                SendSleeperMarkers();
+                SendMonumentMarkers();
             }, this, RequestMethod.GET, headers, 10f);
         }
 
@@ -95,9 +101,159 @@ namespace Oxide.Plugins
             }
         }
 
-        private void OnPlayerConnected(BasePlayer player) => AddBasicIngest(player, "Connected", new { });
+        private void SendStatus()
+        {
+            if (!apiRunning) return;
+            StatusPayload status = Pool.Get<StatusPayload>();
+            status.capturedAt = DateTime.UtcNow;
+            status.wipeId = wipeId;
+            status.mapSize = (int)World.Size;
+            status.mapSeed = World.Seed;
+            status.mapUrl = MapUploader.ImageUrl ?? string.Empty;
+            status.onlineCount = BasePlayer.activePlayerList.Count;
+            status.sleeperCount = BasePlayer.sleepingPlayerList.Count;
+            string body = JsonConvert.SerializeObject(status, jsonSettings);
+            Pool.Free(ref status);
+            webrequest.Enqueue(config.url + "/api/ingest/status", body, (code, response) =>
+            {
+                if (code != 200)
+                {
+                    Puts($"Failed to send server status. ({code}) Response: {response}");
+                    Puts("Disabling API calls...");
+                    TryToggleAPI(false);
+                }
+            }, this, RequestMethod.POST, headers, 10f);
+        }
 
-        private void OnPlayerDisconnected(BasePlayer player, string dcReason) => AddBasicIngest(player, "Disconnected", new { reason = dcReason } );
+        private void OnPlayerConnected(BasePlayer player)
+        {
+            AddBasicIngest(player, "Connected", new { });
+            RemoveMarker("Sleeper", player);
+        }
+
+        private void OnPlayerDisconnected(BasePlayer player, string dcReason)
+        {
+            AddBasicIngest(player, "Disconnected", new { reason = dcReason } );
+            RemoveMarker("Player", player);
+        }
+
+        private void SendPlayerMarkers() => SendMarkers(BasePlayer.activePlayerList, "Player", 10);
+
+        private void SendSleeperMarkers() => SendMarkers(BasePlayer.sleepingPlayerList, "Sleeper", 90);
+
+        private static readonly List<string> blacklistedMarkers = new()
+        {
+            "",
+            "X",
+            "Substation",
+            "Train Tunnel",
+            "Ice Lake",
+            "Underground Cave"
+        };
+        
+        private void SendMonumentMarkers()
+        {
+            if (!apiRunning) return;
+            List<MarkerPayload> markers = new();
+            foreach (var monument in TerrainMeta.Path.Landmarks)
+            {
+                string name = GetMonumentName(monument);
+                if (string.IsNullOrWhiteSpace(name)) continue;
+                Vector3 position = monument.transform.position;
+                if (blacklistedMarkers.Contains(name))
+                {
+                    //string key = $"{Mathf.RoundToInt(position.x)}_{Mathf.RoundToInt(position.z)}";
+                    //PostIngest("/api/ingest/markers/remove", new { markers = new[] { new { type = "Monument", key } } }, "unwanted marker removal");
+                    continue;
+                }
+                markers.Add(new MarkerPayload
+                {
+                    type = "Monument",
+                    key = $"{Mathf.RoundToInt(position.x)}_{Mathf.RoundToInt(position.z)}",
+                    x = Mathf.Round(position.x),
+                    z = Mathf.Round(position.z),
+                    label = Trim(name.Replace("\n", " ").Trim(), MaxNameLength),
+                    lifetimeSeconds = 0
+                });
+                if (markers.Count < 500) continue;
+                PostMarkers(markers);
+                markers.Clear();
+            }
+            if (markers.Count > 0) PostMarkers(markers);
+        }
+
+        private static string GetMonumentName(LandmarkInfo monument)
+        {
+            if (monument.displayPhrase.IsValid()) return monument.displayPhrase.translated;
+            foreach (var prefab in World.SpawnedPrefabs)
+            {
+                if (prefab.Value.Count > 1) continue;
+                if (prefab.Value.Contains(monument.transform.gameObject)) return prefab.Key;
+            }
+            return string.Empty;
+        }
+
+        private static readonly List<MarkerPayload> markers = new();
+
+        private void SendMarkers(IEnumerable<BasePlayer> players, string type, int lifetimeSeconds)
+        {
+            if (!apiRunning) return;
+            foreach (BasePlayer player in players)
+            {
+                if (!TryGetSteamId(player, out long steamId)) continue;
+                Vector3 position = player.transform.position;
+                MarkerPayload marker = Pool.Get<MarkerPayload>();
+                marker.type = type;
+                marker.key = steamId.ToString();
+                marker.x = Mathf.Round(position.x);
+                marker.z = Mathf.Round(position.z);
+                marker.label = Trim(player.displayName, MaxNameLength);
+                marker.lifetimeSeconds = lifetimeSeconds;
+                marker.details["health"] = Mathf.CeilToInt(player.health).ToString();
+                markers.Add(marker);
+                if (markers.Count < 500) continue;
+                PostMarkers(markers);
+                for (int i = markers.Count; i >= 0; i--)
+                {
+                    MarkerPayload tempMarker = markers[i];
+                    Pool.Free(ref tempMarker);
+                }
+                markers.Clear();
+            }
+
+            if (markers.Count > 0)
+            {
+                PostMarkers(markers);
+                for (int i = markers.Count; i >= 0; i--)
+                {
+                    MarkerPayload tempMarker = markers[i];
+                    Pool.Free(ref tempMarker);
+                }
+                markers.Clear();
+            }
+        }
+
+        private void PostMarkers(List<MarkerPayload> markers) => PostIngest("/api/ingest/markers", new { wipeId, savedAt = DateTime.UtcNow, markers }, "map markers");
+
+        private void RemoveMarker(string type, BasePlayer player)
+        {
+            if (!apiRunning || !TryGetSteamId(player, out long steamId)) return;
+            PostIngest("/api/ingest/markers/remove", new { markers = new[] { new { type, key = steamId.ToString() } } }, "marker removal");
+        }
+
+        private void PostIngest(string path, object payload, string what)
+        {
+            string body = JsonConvert.SerializeObject(payload, jsonSettings);
+            webrequest.Enqueue(config.url + path, body, (code, response) =>
+            {
+                if (code != 200)
+                {
+                    Puts($"Failed to send {what}. ({code}) Response: {response}");
+                    Puts("Disabling API calls...");
+                    TryToggleAPI(false);
+                }
+            }, this, RequestMethod.POST, headers, 10f);
+        }
 
         private void OnPlayerDeath(BasePlayer player, HitInfo info)
         {
@@ -144,6 +300,39 @@ namespace Oxide.Plugins
 
         private readonly List<EventPayload> sendList = new();
         private static readonly Queue<EventPayload> queue = new();
+        
+        private class StatusPayload : Pool.IPooled
+        {
+            public long wipeId;
+            public DateTime capturedAt;
+            public int mapSize;
+            public long mapSeed;
+            public string mapUrl;
+            public int onlineCount;
+            public int sleeperCount;
+
+            public void EnterPool() { }
+
+            public void LeavePool() { }
+        }
+
+        private class MarkerPayload : Pool.IPooled
+        {
+            public string type;
+            public string key;
+            public float x;
+            public float z;
+            public string label;
+            public int lifetimeSeconds;
+            public Dictionary<string, string> details = new();
+
+            public void EnterPool()
+            {
+                details.Clear();
+            }
+
+            public void LeavePool() { }
+        }
 
         private class EventPayload : Pool.IPooled
         {

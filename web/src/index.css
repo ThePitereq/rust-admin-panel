@@ -1,5 +1,29 @@
+@import "@fontsource/bebas-neue";
+@import "@fontsource-variable/open-sans";
+@import "@fontsource/permanent-marker";
 @import "tailwindcss";
 
+/* Took an inspiration from rust.facepunch.com for colors and fonts. */
+@theme {
+  --font-sans: "Open Sans Variable", system-ui, sans-serif;
+  --font-display: "Bebas Neue", "Arial Narrow", sans-serif;
+  --font-marker: "Permanent Marker", cursive;
+
+  --color-rust-black: #050505;
+  --color-rust-900: #141312;
+  --color-rust-800: #1f1f1f;
+  --color-rust-700: #262626;
+  --color-rust-600: #3a3a3a;
+  --color-rust-text: #e2dad2;
+  --color-rust-muted: #bab1a8;
+  --color-rust-red: #bc4f33;
+  --color-rust-green: #6f8f3a;
+}
+
 body {
-  @apply bg-slate-900 text-slate-100 antialiased;
+  @apply bg-rust-900 font-sans text-rust-text antialiased;
+}
+
+.heading {
+  @apply font-display font-normal tracking-wide uppercase;
 }
