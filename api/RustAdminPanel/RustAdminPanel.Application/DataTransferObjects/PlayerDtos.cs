@@ -43,6 +43,8 @@ public class InventoryItemDto
     public int Amount { get; set; }
     public int Slot { get; set; }
     public long ItemSkin { get; set; }
+    public string? SkinTitle { get; set; }
+    public string? SkinIconUrl { get; set; }
     public string ItemDisplayName { get; set; } = string.Empty;
     public string ItemText { get; set; } = string.Empty;
 }

@@ -6,6 +6,7 @@ public class MapMarker
 {
     public MarkerType Type { get; set; }
     public string Key { get; set; } = string.Empty;
+    public string Owner { get; set; } = string.Empty;
     public long WipeId { get; set; }
     public float X { get; set; }
     public float Z { get; set; }

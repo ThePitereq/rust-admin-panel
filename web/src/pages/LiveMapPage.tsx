@@ -1,23 +1,26 @@
 import { useState } from 'react'
-import { useMapInfo, useMapMarkers } from '../api/queries'
+import { useAccount, useMapInfo, useMapMarkers } from '../api/queries'
 import { useAuth } from '../auth/useAuth'
 import { CollapsiblePanel } from '../components/map/CollapsiblePanel'
+import { GameChat } from '../components/map/GameChat'
+import { InventoryModal } from '../components/map/InventoryModal'
 import { GridLayer, MarkerLayer } from '../components/map/MapLayers'
 import { gridCell } from '../components/map/mapTypes'
 import type { MapMarker, WorldPoint } from '../components/map/mapTypes'
 import { MapViewport } from '../components/map/MapViewport'
 import { toMapMarker } from '../components/map/markerStyles'
-import { mockChat, mockMapSize } from '../components/map/mockMapData'
-import { formatDateTime } from '../lib/format'
+import { mockMapSize } from '../components/map/mockMapData'
+import { useAdminMode } from '../hooks/useAdminMode'
 
 const FALLBACK_MAP = '/procedural_template.jpg'
 
-type Layer = 'monuments' | 'players' | 'sleepers' | 'plugins' | 'grid'
+type Layer = 'monuments' | 'players' | 'sleepers' | 'cupboards' | 'plugins' | 'grid'
 
 const layerLabels: Record<Layer, string> = {
   monuments: 'Monuments',
   players: 'Players',
   sleepers: 'Sleepers',
+  cupboards: 'Cupboards',
   plugins: 'Plugin markers',
   grid: 'Grid',
 }
@@ -25,25 +28,38 @@ const layerLabels: Record<Layer, string> = {
 function isVisible(marker: MapMarker, layers: Record<Layer, boolean>) {
   if (marker.kind === 'monument') return layers.monuments
   if (marker.kind === 'player') return marker.online ? layers.players : layers.sleepers
+  if (marker.kind === 'cupboard') return layers.cupboards
   return layers.plugins
 }
 
 export function LiveMapPage() {
-  const { isAuthenticated } = useAuth()
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [cursor, setCursor] = useState<WorldPoint | null>(null)
   const [layers, setLayers] = useState<Record<Layer, boolean>>({
     monuments: true,
     players: true,
-    sleepers: false,
-    plugins: true,
+    sleepers: true,
+    cupboards: true,
+    plugins: false,
     grid: true,
   })
 
   const { data: map } = useMapInfo()
   const mapUrl = map?.imageUrl ?? ''
   const mapSize = map?.mapSize ?? mockMapSize
-  const { data: markerData } = useMapMarkers()
+  const { isAuthenticated, role } = useAuth()
+  const [adminModeEnabled] = useAdminMode()
+  const adminMode = role === 'Admin' && adminModeEnabled
+  const { data: account } = useAccount(isAuthenticated)
+  const [inventoryOf, setInventoryOf] = useState<{ steamId: string; name: string } | null>(null)
+  const { data: markerData } = useMapMarkers(adminMode)
+
+  function inventoryAction(marker: MapMarker) {
+    if (marker.kind !== 'player' || !marker.steamId) return undefined
+    const { steamId, label } = marker
+    if (!adminMode && steamId !== account?.steamId) return undefined
+    return () => setInventoryOf({ steamId, name: label })
+  }
   const markers = (markerData ?? []).map(toMapMarker).filter((m) => isVisible(m, layers))
   const cell = cursor ? gridCell(cursor, mapSize) : null
 
@@ -53,7 +69,7 @@ export function LiveMapPage() {
         onBackgroundClick={() => setSelectedId(null)}
       >
         {layers.grid && <GridLayer mapSize={mapSize} />}
-        <MarkerLayer markers={markers} mapSize={mapSize} selectedId={selectedId} onSelect={setSelectedId} />
+        <MarkerLayer markers={markers} mapSize={mapSize} selectedId={selectedId} onSelect={setSelectedId} inventoryAction={inventoryAction} />
       </MapViewport>
 
       <h1 className="heading pointer-events-none absolute top-5 left-8 z-10 text-5xl text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)] sm:text-6xl">
@@ -67,7 +83,8 @@ export function LiveMapPage() {
         bodyClassName="w-72 p-4"
       >
         <ul className="space-y-2">
-          {(Object.keys(layerLabels) as Layer[]).map((layer) => (
+          {/*Temporarily disabled plugins tab as no usage for now*/}
+          {(Object.keys(layerLabels) as Layer[]).filter(value => value != 'plugins').map((layer) => (
             <li key={layer}>
               <label className="flex cursor-pointer items-center gap-3 text-sm">
                 <input
@@ -84,6 +101,12 @@ export function LiveMapPage() {
         <dl className="mt-5 grid grid-cols-2 gap-y-1 border-t border-rust-600 pt-4 text-sm">
           <dt className="text-rust-muted">Map size</dt>
           <dd className="text-right">{mapSize} m</dd>
+          <dt className="text-rust-muted">Players online</dt>
+          <dd className="text-right tabular-nums">{map?.status?.onlineCount ?? '—'}</dd>
+          <dt className="text-rust-muted">Sleepers</dt>
+          <dd className="text-right tabular-nums">{map?.status?.sleeperCount ?? '—'}</dd>
+          <dt className="text-rust-muted">Server FPS</dt>
+          <dd className="text-right tabular-nums">{map?.status?.fps || '—'}</dd>
           <dt className="text-rust-muted">Cursor</dt>
           <dd className="text-right tabular-nums">
             {cell && cursor ? `${cell} (${Math.round(cursor.x)}, ${Math.round(cursor.z)})` : '—'}
@@ -91,25 +114,13 @@ export function LiveMapPage() {
         </dl>
       </CollapsiblePanel>
 
-      <CollapsiblePanel title="Game Chat" side="left" className="bottom-6 left-8 w-96 max-w-[calc(100%-4rem)]" bodyClassName="flex h-56 flex-col">
-        <ol className="min-h-0 flex-1 space-y-1 overflow-y-auto p-3 text-sm">
-          {mockChat.map((m) => (
-            <li key={m.id} title={formatDateTime(m.sentAt)}>
-              <span className="font-semibold text-rust-red">{m.author}:</span> {m.text}
-            </li>
-          ))}
-        </ol>
-        <form className="mx-3 mb-3 border-t-2 border-rust-red pt-2" onSubmit={(e) => e.preventDefault()}>
-          <label className="flex items-center gap-2 text-sm text-rust-muted">
-            <span aria-hidden>»</span>
-            <input
-              disabled
-              placeholder={isAuthenticated ? 'Web chat is not connected yet…' : 'Login to use web to RUST chat…'}
-              className="w-full bg-transparent outline-none placeholder:text-rust-muted"
-            />
-          </label>
-        </form>
+      <CollapsiblePanel title="Game Chat" side="left" className="bottom-6 left-8 max-h-[50vh] w-96 max-w-[calc(100%-4rem)]" bodyClassName="flex flex-col">
+        <GameChat />
       </CollapsiblePanel>
+
+      {inventoryOf && (
+        <InventoryModal steamId={inventoryOf.steamId} name={inventoryOf.name} onClose={() => setInventoryOf(null)} />
+      )}
     </div>
   )
 }

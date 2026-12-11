@@ -7,7 +7,7 @@ using RustAdminPanel.Infrastructure.Persistence;
 
 namespace RustAdminPanel.Infrastructure.Services;
 
-public class PlayerService(AppDbContext db) : IPlayerService
+public class PlayerService(AppDbContext db, IAssetService? assets = null, ISkinCatalogService? skins = null) : IPlayerService
 {
     private const int RecentEventsLimit = 50;
     private const int MaxPageSize = 100;
@@ -69,7 +69,22 @@ public class PlayerService(AppDbContext db) : IPlayerService
     public async Task<InventoryDto?> GetLatestInventoryAsync(Guid id, CancellationToken ct)
     {
         InventorySnapshot? snapshot = await db.InventorySnapshots.AsNoTracking().Include(s => s.Items).Where(s => s.PlayerId == id).OrderByDescending(s => s.CapturedAt).FirstOrDefaultAsync(ct);
-        if (snapshot is null) return null;
+        return snapshot is null ? null : await ToDtoAsync(snapshot, ct);
+    }
+
+    public async Task<InventoryDto?> GetCurrentInventoryAsync(long steamId, CancellationToken ct)
+    {
+        long? wipeId = await db.Wipes.OrderByDescending(w => w.StartedAt).Select(w => (long?)w.WipeId).FirstOrDefaultAsync(ct);
+        if (wipeId is null) return null;
+        InventorySnapshot? snapshot = await db.InventorySnapshots.AsNoTracking().Include(s => s.Items).Where(s => s.Player.SteamId == steamId && s.WipeId == wipeId).OrderByDescending(s => s.CapturedAt).FirstOrDefaultAsync(ct);
+        return snapshot is null ? null : await ToDtoAsync(snapshot, ct);
+    }
+
+    private async Task<InventoryDto> ToDtoAsync(InventorySnapshot snapshot, CancellationToken ct)
+    {
+        List<long> skinIds = snapshot.Items.Where(i => i.ItemSkin > 0).Select(i => i.ItemSkin).Distinct().ToList();
+        skins?.Refresh(skinIds);
+        Dictionary<long, string> titles = await db.SkinInfos.AsNoTracking().Where(s => skinIds.Contains(s.SkinId) && s.Title != string.Empty).ToDictionaryAsync(s => s.SkinId, s => s.Title, ct);
         return new()
         {
             CapturedAt = snapshot.CapturedAt,
@@ -80,6 +95,8 @@ public class PlayerService(AppDbContext db) : IPlayerService
                 Amount = i.Amount,
                 Slot = i.Slot,
                 ItemSkin = i.ItemSkin,
+                SkinTitle = titles.GetValueOrDefault(i.ItemSkin),
+                SkinIconUrl = i.ItemSkin > 0 && assets?.Get(AssetKind.ItemSkin, i.ItemSkin.ToString(System.Globalization.CultureInfo.InvariantCulture)) is not null ? $"/api/assets/itemskin/{i.ItemSkin}" : null,
                 ItemDisplayName = i.ItemDisplayName,
                 ItemText = i.ItemText
             }).ToList()

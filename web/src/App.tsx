@@ -16,8 +16,6 @@ export default function App() {
       <Route path="/auth/callback" element={<SteamCallbackPage />} />
       <Route element={<SiteLayout />}>
         <Route path="map" element={<LiveMapPage />} />
-        <Route path="stats" element={<ComingSoonPage title="Statistics" />} />
-        <Route path="vote" element={<ComingSoonPage title="Map Vote" />} />
         <Route path="account" element={<ComingSoonPage title="Account" />} />
       </Route>
       <Route element={<RequireAuth />}>

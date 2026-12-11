@@ -21,6 +21,9 @@ public class IngestMarkerDto
 
     [Required, MaxLength(64)]
     public string Key { get; set; } = string.Empty;
+    
+    [MaxLength(64)]
+    public string? Owner { get; set; } = string.Empty;
 
     public float X { get; set; }
 
@@ -55,6 +58,7 @@ public class MarkerDto
 {
     public MarkerType Type { get; set; }
     public string Key { get; set; } = string.Empty;
+    public string Owner { get; set; } = string.Empty;
     public float X { get; set; }
     public float Z { get; set; }
     public string Label { get; set; } = string.Empty;

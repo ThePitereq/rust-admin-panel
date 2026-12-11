@@ -9,9 +9,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<PlayerEvent> PlayerEvents => Set<PlayerEvent>();
     public DbSet<InventorySnapshot> InventorySnapshots => Set<InventorySnapshot>();
     public DbSet<InventoryItem> InventoryItems => Set<InventoryItem>();
+    public DbSet<SkinInfo> SkinInfos => Set<SkinInfo>();
     public DbSet<Account> Accounts => Set<Account>();
     public DbSet<StatusSnapshot> StatusSnapshots => Set<StatusSnapshot>();
     public DbSet<Wipe> Wipes => Set<Wipe>();
+    public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
     public DbSet<MapMarker> MapMarkers => Set<MapMarker>();
 
     protected override void OnModelCreating(ModelBuilder b)
@@ -42,6 +44,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.ItemShortname).HasMaxLength(64).IsRequired();
             e.HasOne(x => x.Snapshot).WithMany(s => s.Items).HasForeignKey(x => x.SnapshotId).OnDelete(DeleteBehavior.Cascade);
         });
+        b.Entity<SkinInfo>(e =>
+        {
+            e.HasKey(x => x.SkinId);
+            e.Property(x => x.SkinId).ValueGeneratedNever();
+            e.Property(x => x.Title).HasMaxLength(256);
+            e.Property(x => x.PreviewUrl).HasMaxLength(512);
+        });
         b.Entity<Account>(e =>
         {
             e.HasIndex(x => x.SteamId).IsUnique();
@@ -57,6 +66,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasKey(x => x.WipeId);
             e.Property(x => x.WipeId).ValueGeneratedNever();
             e.Property(x => x.MapUrl).HasMaxLength(256);
+        });
+        b.Entity<ChatMessage>(e =>
+        {
+            e.HasIndex(x => new { x.WipeId, x.SentAt });
+            e.HasIndex(x => x.SteamId);
+            e.Property(x => x.Name).HasMaxLength(64);
+            e.Property(x => x.Text).HasMaxLength(256);
         });
         b.Entity<MapMarker>(e =>
         {

@@ -30,6 +30,8 @@ export interface InventoryItem {
   amount: number
   slot: number
   itemSkin: number
+  skinTitle?: string | null
+  skinIconUrl?: string | null
   itemDisplayName: string
   itemText: string
 }
@@ -60,7 +62,14 @@ export interface AccountInfo {
   lastLoginAt: string
 }
 
+export interface ServerStatus {
+  onlineCount: number
+  sleeperCount: number
+  fps: number
+}
+
 export interface MapInfo {
+  status: ServerStatus | null
   wipeId: string
   mapSize: number
   imageUrl: string | null
@@ -74,6 +83,7 @@ export type MarkerType =
   | 'MonumentMutation'
   | 'RaidableBase'
   | 'Monument'
+  | 'Cupboard'
 
 export interface MarkerDto {
   type: MarkerType
@@ -83,4 +93,13 @@ export interface MarkerDto {
   label: string
   details: Record<string, string>
   avatarUrl: string | null
+}
+
+export interface ChatEntry {
+  id: string
+  type: 'Message' | 'Connected' | 'Disconnected'
+  author: string
+  text: string
+  sentAt: string
+  fromWeb: boolean
 }

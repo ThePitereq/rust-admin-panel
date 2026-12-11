@@ -1,5 +1,10 @@
+import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
+import { useAdminMode } from '../hooks/useAdminMode'
+import { TextModal } from './TextModal'
+
+const LOGO_SRC = '/logo.png'
 
 const navClass = ({ isActive }: { isActive: boolean }) =>
   `heading flex h-full items-center px-5 text-xl transition-colors ${
@@ -10,24 +15,33 @@ const navClass = ({ isActive }: { isActive: boolean }) =>
 
 export function SiteLayout() {
   const { isAuthenticated, role } = useAuth()
+  const [adminMode, setAdminMode] = useAdminMode()
+  const [legalDoc, setLegalDoc] = useState<'terms' | 'privacy' | null>(null)
 
   return (
     <div className="flex h-screen flex-col">
       <header className="h-14 shrink-0 bg-rust-black">
         <div className="mx-auto flex h-full max-w-7xl items-center px-4">
           <NavLink to="/map" className="flex items-center gap-3">
-            <span className="grid size-8 place-items-center bg-rust-red text-sm font-black text-rust-black">R</span>
-            <span className="heading text-2xl text-white sm:text-3xl">Rust Web Panel</span>
+            <img src={LOGO_SRC} alt="" className="size-8 shrink-0 object-contain" />
+            <span className="heading pt-1 text-2xl leading-none text-white sm:text-3xl">RUST SERVER MAP</span>
           </NavLink>
           <nav className="ml-auto flex h-full">
             <NavLink to="/map" className={navClass}>Live Map</NavLink>
-            <NavLink to="/stats" className={navClass}>Statistics</NavLink>
-            <NavLink to="/vote" className={navClass}>Map Vote</NavLink>
             <NavLink to={isAuthenticated ? '/account' : '/login'} className={navClass}>
               {isAuthenticated ? 'Account' : 'Login'}
             </NavLink>
             {role === 'Admin' && (
-              <NavLink to="/" end className={(s) => `${navClass(s)} text-rust-red!`}>Admin</NavLink>
+              <button
+                type="button"
+                aria-pressed={adminMode}
+                onClick={() => setAdminMode(!adminMode)}
+                className={`heading flex h-full cursor-pointer items-center px-5 text-xl transition-colors ${
+                  adminMode ? 'text-rust-red' : 'text-rust-muted hover:text-white'
+                }`}
+              >
+                Admin mode {adminMode ? 'on' : 'off'}
+              </button>
             )}
           </nav>
         </div>
@@ -41,10 +55,17 @@ export function SiteLayout() {
         <div className="mx-auto flex h-full max-w-7xl items-center px-4">
           <span className="heading text-lg text-white">Rust Web Panel</span>
           <span className="ml-auto text-rust-muted">
-            Terms <span className="mx-1.5">|</span> Privacy Policy <span className="mx-1.5">|</span> Powered by ThePitereq
+            <button type="button" onClick={() => setLegalDoc('terms')} className="cursor-pointer hover:text-white">Terms</button>
+            <span className="mx-1.5">|</span>
+            <button type="button" onClick={() => setLegalDoc('privacy')} className="cursor-pointer hover:text-white">Privacy Policy</button>
+            <span className="mx-1.5">|</span>
+            Powered by{' '}
+            <a href="https://github.com/ThePitereq/rust-admin-panel" target="_blank" rel="noopener noreferrer" className="hover:text-white">ThePitereq</a>
           </span>
         </div>
       </footer>
+      {legalDoc === 'terms' && <TextModal title="Terms" file="/terms.txt" onClose={() => setLegalDoc(null)} />}
+      {legalDoc === 'privacy' && <TextModal title="Privacy Policy" file="/privacy.txt" onClose={() => setLegalDoc(null)} />}
     </div>
   )
 }

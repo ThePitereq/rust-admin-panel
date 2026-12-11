@@ -53,6 +53,46 @@ namespace RustAdminPanel.Infrastructure.Persistence.Migrations
                     b.ToTable("Accounts");
                 });
 
+            modelBuilder.Entity("RustAdminPanel.Domain.Entities.ChatMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("DeliveredAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("FromWeb")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime>("SentAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("SteamId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<long>("WipeId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SteamId");
+
+                    b.HasIndex("WipeId", "SentAt");
+
+                    b.ToTable("ChatMessages");
+                });
+
             modelBuilder.Entity("RustAdminPanel.Domain.Entities.InventoryItem", b =>
                 {
                     b.Property<Guid>("Id")
@@ -136,6 +176,10 @@ namespace RustAdminPanel.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Owner")
+                        .IsRequired()
+                        .HasColumnType("text");
 
                     b.Property<DateTime>("SavedAt")
                         .HasColumnType("timestamp with time zone");
@@ -226,6 +270,29 @@ namespace RustAdminPanel.Infrastructure.Persistence.Migrations
                     b.ToTable("PlayerEvents");
                 });
 
+            modelBuilder.Entity("RustAdminPanel.Domain.Entities.SkinInfo", b =>
+                {
+                    b.Property<long>("SkinId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CheckedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PreviewUrl")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.HasKey("SkinId");
+
+                    b.ToTable("SkinInfos");
+                });
+
             modelBuilder.Entity("RustAdminPanel.Domain.Entities.StatusSnapshot", b =>
                 {
                     b.Property<Guid>("Id")
@@ -234,6 +301,9 @@ namespace RustAdminPanel.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTime>("CapturedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Fps")
+                        .HasColumnType("integer");
 
                     b.Property<int>("OnlineCount")
                         .HasColumnType("integer");

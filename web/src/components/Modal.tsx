@@ -1,0 +1,48 @@
+import { useEffect } from 'react'
+import type { ReactNode } from 'react'
+
+interface ModalProps {
+  title: string
+  info?: ReactNode
+  onClose: () => void
+  fullScreen?: boolean
+  children: ReactNode
+}
+
+export function Modal({ title, info, onClose, fullScreen = false, children }: ModalProps) {
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose()
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [onClose])
+
+  return (
+    <div
+      className={`${fullScreen ? 'fixed' : 'absolute'} inset-0 z-50 grid place-items-center bg-black/60 p-4`}
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-label={title}
+        onClick={(e) => e.stopPropagation()}
+        className="flex max-h-full max-w-full flex-col border-2 border-rust-red bg-rust-black/85 shadow-xl backdrop-blur-sm"
+      >
+        <div className="flex h-14 shrink-0 items-center gap-4 bg-white/10 pr-2.5 pl-5">
+          <h2 className="heading pt-1 text-4xl leading-none text-white">{title}</h2>
+          {info && <span className="ml-auto pt-0.5 text-sm text-rust-muted">{info}</span>}
+          <button
+            type="button"
+            onClick={onClose}
+            title="Close"
+            className={`grid size-9 shrink-0 cursor-pointer place-items-center bg-rust-red text-2xl leading-none font-bold text-white hover:brightness-110 ${info ? '' : 'ml-auto'}`}
+          >
+            ×
+          </button>
+        </div>
+        <div className="min-h-0 overflow-auto p-5">{children}</div>
+      </div>
+    </div>
+  )
+}

@@ -9,7 +9,7 @@ using RustAdminPanel.Infrastructure.Persistence;
 
 namespace RustAdminPanel.Infrastructure.Services;
 
-public class IngestService(AppDbContext db, IAssetService? assets = null) : IIngestService
+public class IngestService(AppDbContext db, IAssetService? assets = null, ISkinCatalogService? skins = null) : IIngestService
 {
     public async Task<int> IngestEventsAsync(IngestEventsRequest request, CancellationToken ct)
     {
@@ -39,6 +39,7 @@ public class IngestService(AppDbContext db, IAssetService? assets = null) : IIng
         foreach (var inventory in request.Inventories)
             AddSnapshot(players, inventory);
         await db.SaveChangesAsync(ct);
+        skins?.Refresh(request.Inventories.SelectMany(i => i.Items).Select(i => i.ItemSkin).Where(s => s > 0).Distinct().ToList());
         return request.Inventories.Count;
     }
 
@@ -51,6 +52,7 @@ public class IngestService(AppDbContext db, IAssetService? assets = null) : IIng
             CapturedAt = request.CapturedAt,
             OnlineCount = request.OnlineCount,
             SleeperCount = request.SleeperCount,
+            Fps = request.Fps,
         });
         Wipe? wipe = await db.Wipes.FindAsync([request.WipeId], ct);
         if (wipe is null)
@@ -102,7 +104,6 @@ public class IngestService(AppDbContext db, IAssetService? assets = null) : IIng
             if (seenAt > player.LastSeen) player.LastSeen = seenAt;
             return player;
         }
-
         player = new()
         {
             Id = Guid.CreateVersion7(),

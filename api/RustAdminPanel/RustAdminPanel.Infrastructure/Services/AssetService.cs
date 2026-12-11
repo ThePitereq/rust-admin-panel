@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using RustAdminPanel.Application.Assets;
@@ -15,7 +17,7 @@ public class AssetService(IHttpClientFactory httpClientFactory, IConfiguration c
     private static readonly (string Extension, string ContentType)[] Formats = [(".jpg", "image/jpeg"), (".png", "image/png")];
 
     private readonly string root = Path.GetFullPath(config["Assets:StoragePath"] ?? "data/assets");
-    private readonly ConcurrentDictionary<string, byte> downloading = new();
+    private readonly ConcurrentDictionary<string, Lazy<Task>> downloading = new();
 
     public void Request(AssetKind kind, string key, string sourceUrl)
     {
@@ -25,14 +27,27 @@ public class AssetService(IHttpClientFactory httpClientFactory, IConfiguration c
             return;
         }
         if (Find(kind, key) is not null) return;
+        DownloadOnceAsync(kind, key, sourceUrl);
+    }
+
+    public async Task<AssetFileInfo?> GetOrDownloadAsync(AssetKind kind, string sourceUrl)
+    {
+        if (!AssetPolicies.For(kind).IsAllowed(sourceUrl)) return null;
+        string key = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(sourceUrl)));
+        if (Find(kind, key) is null) 
+            await DownloadOnceAsync(kind, key, sourceUrl);
+        return Find(kind, key);
+    }
+
+    private Task DownloadOnceAsync(AssetKind kind, string key, string sourceUrl)
+    {
         string id = $"{kind}/{key}";
-        if (!downloading.TryAdd(id, 0)) return;
-        Task.Run(async () =>
+        return downloading.GetOrAdd(id, _ => new Lazy<Task>(() => Task.Run(async () =>
         {
             try { await DownloadAsync(kind, key, sourceUrl); }
             catch (Exception ex) { logger.LogWarning(ex, "Download of {Kind} asset {Key} failed, it will be tried again on the next request", kind, key); }
-            finally { downloading.TryRemove(id, out _); }
-        });
+            finally { downloading.TryRemove(id, out Lazy<Task>? _); }
+        }))).Value;
     }
 
     public AssetFileInfo? Get(AssetKind kind, string key) => AssetKeys.IsValid(key) ? Find(kind, key) : null;

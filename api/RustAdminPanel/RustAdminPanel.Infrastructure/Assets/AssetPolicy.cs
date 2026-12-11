@@ -19,10 +19,10 @@ public static class AssetPolicies
 
     private static readonly Dictionary<AssetKind, AssetPolicy> Policies = new()
     {
-        [AssetKind.Map] = new(["files.facepunch.com"], 40 * 1024 * 1024, Images, Year),
-        [AssetKind.Avatar] = new([".steamstatic.com"], 2 * 1024 * 1024, Images, Day),
-        [AssetKind.Item] = new(["cdn.carbonmod.gg/"], 40 * 1024 * 1024, Images, Month),
-        //Need to think about how skins will be stored without downloading whole workshop asset
+        [AssetKind.Map] = new(["files.facepunch.com"], 40 * 1024 * 1024, Images, Year), //Map preview
+        [AssetKind.Avatar] = new([".steamstatic.com"], 2 * 1024 * 1024, Images, Day), //User avatars
+        [AssetKind.Item] = new(["cdn.carbonmod.gg"], 40 * 1024 * 1024, Images, Month), //Vanilla item icons
+        [AssetKind.ItemSkin] = new([".steamusercontent.com", ".akamaihd.net"], 10 * 1024 * 1024, Images, Month), //Skinned item icons
     };
 
     public static AssetPolicy For(AssetKind kind) => Policies[kind];

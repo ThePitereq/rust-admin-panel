@@ -18,16 +18,10 @@ interface MarkerBase {
 }
 
 export type MapMarker =
-  | (MarkerBase & { kind: 'player'; online: boolean })
+  | (MarkerBase & { kind: 'player'; online: boolean; steamId?: string })
   | (MarkerBase & { kind: 'point' })
   | (MarkerBase & { kind: 'monument' })
-
-export interface ChatMessage {
-  id: string
-  author: string
-  text: string
-  sentAt: string
-}
+  | (MarkerBase & { kind: 'cupboard' })
 
 export const OCEAN_MARGIN = 1000 //On facepunch-generated maps its 1000 by default, on user-generated maps its 500 by default.
 

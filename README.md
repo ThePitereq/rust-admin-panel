@@ -28,16 +28,15 @@ Work in progress. Implemented so far:
 - [x] The actual RUST plugin that feeds the API (events are simulated with `.http` files for now)
 - [x] Plugin performance (batching, bounded queue, retries), idempotent ingest (`eventId`), `WipeId`
 - [x] Steam login, `Admin` / `Player` roles, public portal split from the private admin host, account deletion
-- [ ] Server-to-plugin command channel, audit log, moderation tools (kick, mute, ban, notes)
-- [ ] Map foundation (map image, coordinate transform, public map with monuments)
-- [ ] Live player positions (10 s), per-viewer filtering, opt-out toggles for self and sleepers
+- [x] Map foundation (map image, coordinate transform, public map with monuments)
+- [x] Live player positions (10 s), per-viewer filtering, opt-out toggles for self and sleepers
 - [ ] Public events map (monument crate counts, cargo ship icon, Chinook crate)
-- [ ] Public statistics and server metrics (FPS, player count)
+- [x] Server FPS and player count on the map, player inventory popup
 - [ ] Movement heatmap
 - [ ] Generic module channel and plugin integrations (Virtual Quarries, Monument Mutations, Shoppy Stock, Item Bank)
-- [ ] Chat window with joins and disconnects
-- [ ] Inventory module and item giving (skin catalogue, `item.text`)
-- [ ] Cupboard map (owned cupboards, remaining decay time)
+- [x] Chat window with joins and disconnects
+- [x] Skin catalogue and item condition in the inventory
+- [x] Cupboard map (owned cupboards, remaining decay time)
 - [ ] RUST-themed style and mobile layout
 - [ ] Hardening (CD through GHCR, restore test, load test, privacy documentation)
 
@@ -142,10 +141,15 @@ The Vite dev server proxies `/api` to the API, so no CORS setup is needed.
 | POST | `/api/ingest/inventory` | API key | Inventory snapshot of one player |
 | POST | `/api/ingest/inventories` | API key | Batch of inventory snapshots (up to 50) |
 | POST | `/api/ingest/status` | API key | Server status sample (online, sleepers), upserts wipe info (map size, seed, URL) |
+| POST | `/api/ingest/chat` | API key | Global chat messages from the game |
+| GET | `/api/ingest/chat/pending` | API key | Messages written on the website, each returned once |
+| GET | `/api/chat` | JWT | Recent chat, joins and disconnects of the current wipe |
+| POST | `/api/chat` | JWT | Send a message to the game (only for players who played on the server, rate limited) |
 | POST | `/api/ingest/markers` | API key | Add or move map markers (up to 500), each with a lifetime |
 | POST | `/api/ingest/markers/remove` | API key | Remove markers by type and key |
 | GET | `/api/map` | none | Current map: wipe, size and the address of the stored image (null until downloaded) |
-| GET | `/api/map/markers` | optional JWT | Markers of the current wipe the viewer may see |
+| GET | `/api/map/markers` | optional JWT | Markers of the current wipe the viewer may see (`adminMode=false` shows an admin the player view) |
+| GET | `/api/map/players/{steamId}/inventory` | JWT | Latest inventory in the current wipe, for admins or the player themselves |
 | GET | `/api/assets/{kind}/{key}` | none | A stored file (`map/<wipeId>`, `avatar/<steamId>`), cached by the browser |
 | GET | `/api/players` | JWT | Paged list, `search`, `page`, `pageSize` |
 | GET | `/api/players/{id}` | JWT | Player profile with the 50 latest events |
@@ -174,6 +178,13 @@ The Vite dev server proxies `/api` to the API, so no CORS setup is needed.
   returned (0 = until removed or the wipe ends). The web app picks the look from the type (`markerStyles.ts`).
   Until team and friend visibility exists, `Player` and `Sleeper` markers are returned only to admins and to the
   player themselves.
+- **Skins.** The inventory only stores the skin id. When an inventory is ingested or opened, unknown ids are looked up
+  once in the background through Steam's `GetPublishedFileDetails` (no key needed). The title goes to `SkinInfos` and
+  the preview picture is downloaded as an `ItemSkin` asset (never the skin package itself). Ids Steam does not know
+  (skins that come with the game) keep the plain item icon and are asked again after a day.
+- **Chat.** Only the global channel, readable after signing in. Both directions are polled every 2 seconds: the
+  plugin posts game messages and fetches web ones. Rich-text tags are removed, web messages older than a minute are
+  not delivered.
 - **Two kinds of auth.** The plugin uses a static API key, the panel uses a short-lived JWT obtained by
   signing in through Steam (one-time code exchange, so the token never appears in a URL).
 
@@ -186,21 +197,19 @@ signed in with Steam. Planned milestones, in order:
 |---|---|---|
 | M8 | Plugin performance and data model | Event queue with batching (one request in flight, bounded queue, retries only on 5xx, drop on 4xx), client-generated `eventId` with a unique index (idempotent ingest), `WipeId` on all data, plugin/API contract versioning |
 | M9 | Steam login, roles, public/private split | Steam OpenID, roles `Admin` / `Player`, admin SteamID allow-list, one-time code exchanged for a JWT, public portal host separated from the private admin and ingest host, rate limiting, account and data deletion |
-| M10 | Command channel, audit log, moderation | Server-to-plugin command queue (long polling or WebRCON), idempotent execution, audit log, kick / mute / ban and player notes |
 | M11 | Map foundation | Map image uploaded by the plugin and cached, coordinate transform, public empty map with monuments (Leaflet, `CRS.Simple`) |
 | M12 | Live positions | Positions every 10 s, server-side per-viewer filtering, SignalR push, opt-out toggles for own position and for sleepers, admins see everyone, Steam avatars (done: looked up at most daily, stored and served by the API) |
 | M13 | Public events map | Click a monument to see its current crate count, cargo ship icon, Chinook crate marker (no airdrops) |
-| M14 | Public stats and server metrics | Ready-made statistics sent periodically by the plugin (leaderboards per wipe), server FPS and player count |
 | M15 | Movement heatmap | Positions aggregated into a coarse grid per wipe by a background service, heatmap overlay on the map |
 | M16 | Generic module channel and integrations | `POST /api/ingest/modules/{name}` (latest state as `jsonb`): Virtual Quarries (15 min), Monument Mutations (on create, with disposal time), Shoppy Stock (prices and banks public, player currencies private), Item Bank (5 min, owner and admins only) |
-| M17 | Chat | SignalR, rich-text tag sanitising, length and rate limits, mutes, joins and disconnects shown in the window, web-to-game messages through the command channel |
-| M18 | Inventory module and item giving | Real slot layout, backpack button, item icons, skin ID catalogue with display names (optional name prefix for sorting custom items), `item.text`, giving through the command channel with audit |
+| M17 | Chat | SignalR, rich-text tag sanitising, length and rate limits, joins and disconnects shown in the window |
+| M18 | Inventory module | Real slot layout, backpack button, item icons, skin ID catalogue with display names (optional name prefix for sorting custom items), `item.text` |
 | M19 | Cupboard map | Owned tool cupboards with remaining decay time, visible to the owner, authorised players and admins |
 | M20 | RUST-themed style, mobile layout | Visual rework, responsive layout, optional PWA (can run in parallel after M9) |
 | M21 | Hardening | CD through GHCR, backup restore test, load test (positions, chat), privacy and retention documentation, deletion covering all new data |
 
-Dependencies: `M8 -> M9 -> M10`, `M9 -> M11 -> M12 -> M15`, `M10 -> M17, M18`, `M16 -> M13, M14, M19`.
-The generic module channel (M16) can be built earlier if M13 or M14 start first.
+Dependencies: `M8 -> M9`, `M9 -> M11 -> M12 -> M15`, `M16 -> M13, M19`.
+The generic module channel (M16) can be built earlier if M13 starts first.
 
 ## Visibility and privacy rules
 

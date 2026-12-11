@@ -18,10 +18,12 @@ public static class DependencyInjection
         services.AddScoped<IAccountService, AccountService>();
         services.AddScoped<IMapService, MapService>();
         services.AddScoped<IMarkerService, MarkerService>();
+        services.AddScoped<IChatService, ChatService>();
         services.AddSingleton<IAssetService, AssetService>();
         services.AddSingleton<ISteamAvatarService, SteamAvatarService>();
+        services.AddSingleton<ISkinCatalogService, SkinCatalogService>();
         services.AddHttpClient(SteamAvatarService.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(15));
-        services
+        services 
             .AddHttpClient(AssetService.HttpClientName, client => {
                 client.Timeout = TimeSpan.FromSeconds(60);
                 client.DefaultRequestHeaders.UserAgent.ParseAdd("RustAdminPanel/1.0");

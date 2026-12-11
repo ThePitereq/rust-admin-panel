@@ -12,4 +12,5 @@ public enum MarkerType
     MonumentMutation,
     RaidableBase,
     Monument,
+    Cupboard,
 }

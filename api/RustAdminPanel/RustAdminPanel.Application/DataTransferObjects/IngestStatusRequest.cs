@@ -16,4 +16,7 @@ public class IngestStatusRequest
     
     public int OnlineCount { get; set; }
     public int SleeperCount { get; set; }
+    
+    [Range(0, 10000)]
+    public int Fps { get; set; }
 }

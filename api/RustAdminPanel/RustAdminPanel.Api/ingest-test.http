@@ -82,7 +82,7 @@ Content-Type: application/json
 X-Api-Key: {{apiKey}}
 
 {
-  "wipeId": 133000000000000000,
+  "wipeId": 6456345234,
   "savedAt": "2026-12-10T12:00:00Z",
   "markers": [
     { "type": "Player", "key": "76561198000000000", "x": 100, "z": 200, "label": "ThePitereq", "lifetimeSeconds": 60, "details": { "health": "87" } },
@@ -97,6 +97,22 @@ Content-Type: application/json
 X-Api-Key: {{apiKey}}
 
 { "markers": [ { "type": "VirtualQuarry", "key": "quarry-1" } ] }
+
+### Chat message written in game
+POST {{host}}/api/ingest/chat
+Content-Type: application/json
+X-Api-Key: {{apiKey}}
+
+{
+  "wipeId": 45363456436,
+  "messages": [
+    { "id": "11111111-1111-1111-1111-111111111111", "steamId": 76561198000000000, "displayName": "ThePitereq", "text": "henlo", "sentAt": "2026-12-11T12:00:00Z" }
+  ]
+}
+
+### Waiting messages
+GET {{host}}/api/ingest/chat/pending
+X-Api-Key: {{apiKey}}
 
 ### No API Key Check
 POST {{host}}/api/ingest/events

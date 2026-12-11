@@ -1,5 +1,5 @@
 import axios from 'axios'
-import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './client'
 import type {
   Inventory,
@@ -10,6 +10,7 @@ import type {
   AccountInfo,
   MapInfo,
   MarkerDto,
+  ChatEntry,
 } from './types'
 
 export function useStats() {
@@ -65,15 +66,49 @@ export function useMapInfo() {
         throw error
       }
     },
-    refetchInterval: (query) => (query.state.data?.imageUrl ? 5 * 60_000 : 10_000),
+    refetchInterval: (query) => (query.state.data?.imageUrl ? 30_000 : 10_000),
   })
 }
 
-export function useMapMarkers() {
+export function useMapMarkers(adminMode: boolean) {
   return useQuery({
-    queryKey: ['map', 'markers'],
-    queryFn: async () => (await api.get<MarkerDto[]>('/api/map/markers')).data,
+    queryKey: ['map', 'markers', adminMode],
+    queryFn: async () => (await api.get<MarkerDto[]>('/api/map/markers', { params: { adminMode } })).data,
     refetchInterval: 2_500,
+  })
+}
+
+export function useMapInventory(steamId: string) {
+  return useQuery({
+    queryKey: ['map', 'inventory', steamId],
+    queryFn: async () => {
+      try {
+        return (await api.get<Inventory>(`/api/map/players/${steamId}/inventory`)).data
+      } catch (error) {
+        if (axios.isAxiosError(error) && error.response?.status === 404) return null
+        throw error
+      }
+    },
+    refetchInterval: 10_000,
+  })
+}
+
+export function useChat(enabled: boolean) {
+  return useQuery({
+    queryKey: ['chat'],
+    queryFn: async () => (await api.get<ChatEntry[]>('/api/chat')).data,
+    enabled,
+    refetchInterval: 2_000,
+  })
+}
+
+export function useSendChat() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (text: string) => {
+      await api.post('/api/chat', { text })
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['chat'] }),
   })
 }
 

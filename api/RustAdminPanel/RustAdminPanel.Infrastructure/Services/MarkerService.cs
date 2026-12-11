@@ -30,6 +30,7 @@ public class MarkerService(AppDbContext db, IAssetService? assets = null, ISteam
             marker.X = dto.X;
             marker.Z = dto.Z;
             marker.Label = dto.Label ?? string.Empty;
+            marker.Owner = dto.Owner ?? string.Empty;
             marker.Details = JsonSerializer.Serialize(dto.Details ?? []);
             marker.SavedAt = request.SavedAt;
             marker.ExpiresAt = dto.LifetimeSeconds > 0 ? now.AddSeconds(dto.LifetimeSeconds) : null;
@@ -57,7 +58,7 @@ public class MarkerService(AppDbContext db, IAssetService? assets = null, ISteam
         if (!isAdmin)
         {
             string own = viewerSteamId?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
-            query = query.Where(m => (m.Type != MarkerType.Player && m.Type != MarkerType.Sleeper) || m.Key == own);
+            query = query.Where(m => ((m.Type != MarkerType.Player && m.Type != MarkerType.Sleeper) || m.Key == own) && (m.Owner == string.Empty || m.Owner == own));
         }
         List<MapMarker> markers = await query.ToListAsync(ct);
         List<long> steamIds = markers.Select(m => SteamIdOf(m.Type, m.Key)).OfType<long>().ToList();
@@ -67,6 +68,7 @@ public class MarkerService(AppDbContext db, IAssetService? assets = null, ISteam
             AvatarUrl = SteamIdOf(m.Type, m.Key) is long id && avatarHashes.TryGetValue(id, out string? hash) && assets?.Get(AssetKind.Avatar, hash) is not null ? $"/api/assets/avatar/{hash}" : null,
             Type = m.Type,
             Key = m.Key,
+            Owner = m.Owner,
             X = m.X,
             Z = m.Z,
             Label = m.Label,

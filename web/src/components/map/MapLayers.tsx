@@ -25,9 +25,23 @@ function MarkerPin({ marker }: { marker: MapMarker }) {
   const path = square ? SQUARE_HEAD : ROUND_HEAD
   const clipId = `pin-avatar-${marker.id.replace(/[^\w-]/g, '-')}`
   const ink = marker.outline ? color : 'var(--color-rust-900)'
+  const iconIsImage = /^(https?:\/\/|\/)/.test(marker.icon ?? '')
+  const iconSrc = marker.icon?.startsWith('http') ? `/api/assets/icon?url=${encodeURIComponent(marker.icon)}` : marker.icon
 
   let center
-  if (marker.icon) {
+  if (iconIsImage) {
+    center = (
+      <>
+        {marker.centerColor &&
+          (square ? (
+            <rect x="5" y="5" width="18" height="18" fill={marker.centerColor} />
+          ) : (
+            <circle cx="14" cy="14" r="9.5" fill={marker.centerColor} />
+          ))}
+        <image href={iconSrc} x="6" y="6" width="16" height="16" preserveAspectRatio="xMidYMid meet" />
+      </>
+    )
+  } else if (marker.icon) {
     center = (
       <text x="14" y={square ? 19.5 : 19} textAnchor="middle" fontSize="15" fill={ink} fontFamily="Bebas Neue, sans-serif">
         {marker.icon}
@@ -76,7 +90,7 @@ function MarkerPin({ marker }: { marker: MapMarker }) {
   )
 }
 
-function InfoCard({ marker, onClose }: { marker: MapMarker; onClose: () => void }) {
+function InfoCard({ marker, onClose, onInventory }: { marker: MapMarker; onClose: () => void; onInventory?: () => void }) {
   const title = marker.kind === 'player' && !marker.online ? `${marker.label} (sleeping)` : marker.label
   return (
     <div className="absolute bottom-full left-1/2 mb-3 w-56 -translate-x-1/2 cursor-default">
@@ -99,6 +113,15 @@ function InfoCard({ marker, onClose }: { marker: MapMarker; onClose: () => void 
         ) : (
           <p className="mt-2 text-sm text-rust-muted">No details.</p>
         )}
+        {onInventory && (
+          <button
+            type="button"
+            onClick={onInventory}
+            className="heading mt-3 w-full cursor-pointer bg-rust-red py-1 text-lg text-white hover:brightness-110"
+          >
+            Inventory
+          </button>
+        )}
       </div>
       <div className="mx-auto size-0 border-x-[9px] border-t-[9px] border-x-transparent border-t-rust-red" />
     </div>
@@ -110,9 +133,10 @@ interface MarkerLayerProps {
   mapSize: number
   selectedId: string | null
   onSelect: (id: string | null) => void
+  inventoryAction: (marker: MapMarker) => (() => void) | undefined
 }
 
-export function MarkerLayer({ markers, mapSize, selectedId, onSelect }: MarkerLayerProps) {
+export function MarkerLayer({ markers, mapSize, selectedId, onSelect, inventoryAction }: MarkerLayerProps) {
   return (
     <>
       {markers.map((m) => {
@@ -149,7 +173,7 @@ export function MarkerLayer({ markers, mapSize, selectedId, onSelect }: MarkerLa
           >
             <div className="group relative -translate-x-1/2 -translate-y-full">
               {selected ? (
-                <InfoCard marker={m} onClose={() => onSelect(null)} />
+                <InfoCard marker={m} onClose={() => onSelect(null)} onInventory={inventoryAction(m)} />
               ) : (
                 <Tooltip text={m.kind === 'player' && !m.online ? `${m.label} (sleeping)` : m.label} />
               )}

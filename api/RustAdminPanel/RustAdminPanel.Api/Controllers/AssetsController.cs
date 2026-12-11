@@ -19,7 +19,14 @@ public class AssetsController(IAssetService assets) : ControllerBase
     {
         if (!Enum.TryParse(kind, ignoreCase: true, out AssetKind assetKind) || !Enum.IsDefined(assetKind) || !AssetKeys.IsValid(key))
             return NotFound();
-        AssetFileInfo? file = assets.Get(assetKind, key);
+        return Serve(assets.Get(assetKind, key));
+    }
+
+    [HttpGet("icon")]
+    public async Task<IActionResult> Icon([FromQuery] string url) => Serve(await assets.GetOrDownloadAsync(AssetKind.Item, url));
+
+    private IActionResult Serve(AssetFileInfo? file)
+    {
         if (file is null)
             return NotFound();
         Response.Headers.CacheControl = $"public, max-age={file.CacheSeconds}" + (file.CacheSeconds >= ImmutableAfterSeconds ? ", immutable" : "");

@@ -8,7 +8,7 @@ namespace RustAdminPanel.Api.Controllers;
 [ApiController]
 [Route("api/ingest")]
 [ServiceFilter(typeof(ApiKeyAuthFilter))]
-public class IngestController(IIngestService ingestService, IMarkerService markerService) : ControllerBase
+public class IngestController(IIngestService ingestService, IMarkerService markerService, IChatService chatService) : ControllerBase
 {
     [HttpPost("events")]
     public async Task<IActionResult> Events(IngestEventsRequest request, CancellationToken ct)
@@ -37,6 +37,16 @@ public class IngestController(IIngestService ingestService, IMarkerService marke
         await ingestService.IngestStatusAsync(request, ct);
         return Ok();
     }
+
+    [HttpPost("chat")]
+    public async Task<IActionResult> Chat(IngestChatRequest request, CancellationToken ct)
+    {
+        await chatService.IngestAsync(request, ct);
+        return Ok();
+    }
+
+    [HttpGet("chat/pending")]
+    public async Task<IActionResult> PendingChat(CancellationToken ct) => Ok(new { messages = await chatService.TakePendingAsync(ct) });
 
     [HttpPost("markers")]
     public async Task<IActionResult> Markers(IngestMarkersRequest request, CancellationToken ct)

@@ -10,10 +10,10 @@ namespace RustAdminPanel.Api.Controllers;
 
 [ApiController]
 [Route("api/map")]
-[AllowAnonymous]
-public class MapController(IMapService maps, IMarkerService markers) : ControllerBase
+public class MapController(IMapService maps, IMarkerService markers, IPlayerService players) : ControllerBase
 {
     [HttpGet]
+    [AllowAnonymous]
     public async Task<ActionResult<MapInfoDto>> Get(CancellationToken ct)
     {
         MapInfoDto? map = await maps.GetCurrentAsync(ct);
@@ -21,9 +21,18 @@ public class MapController(IMapService maps, IMarkerService markers) : Controlle
     }
 
     [HttpGet("markers")]
-    public async Task<ActionResult<List<MarkerDto>>> Markers(CancellationToken ct)
+    [AllowAnonymous]
+    public async Task<ActionResult<List<MarkerDto>>> Markers([FromQuery] bool adminMode = true, CancellationToken ct = default) =>
+        Ok(await markers.GetVisibleAsync(adminMode && User.IsInRole(nameof(AccountRole.Admin)), ViewerSteamId(), ct));
+
+    [HttpGet("players/{steamId:long}/inventory")]
+    [Authorize]
+    public async Task<ActionResult<InventoryDto>> Inventory(long steamId, CancellationToken ct)
     {
-        long? steamId = long.TryParse(User.FindFirstValue(JwtRegisteredClaimNames.Sub) ?? User.FindFirstValue(ClaimTypes.NameIdentifier), out long id) ? id : null;
-        return Ok(await markers.GetVisibleAsync(User.IsInRole(nameof(AccountRole.Admin)), steamId, ct));
+        if (!User.IsInRole(nameof(AccountRole.Admin)) && ViewerSteamId() != steamId) return Forbid();
+        InventoryDto? inventory = await players.GetCurrentInventoryAsync(steamId, ct);
+        return inventory is null ? NotFound() : Ok(inventory);
     }
+
+    private long? ViewerSteamId() => long.TryParse(User.FindFirstValue(JwtRegisteredClaimNames.Sub) ?? User.FindFirstValue(ClaimTypes.NameIdentifier), out long id) ? id : null;
 }

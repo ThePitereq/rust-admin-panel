@@ -9,4 +9,6 @@ public interface IPlayerService
     Task<PlayerDetailsDto?> GetPlayerAsync(Guid id, CancellationToken ct);
 
     Task<InventoryDto?> GetLatestInventoryAsync(Guid id, CancellationToken ct);
+
+    Task<InventoryDto?> GetCurrentInventoryAsync(long steamId, CancellationToken ct);
 }

@@ -7,4 +7,5 @@ public class StatusSnapshot
     public DateTime CapturedAt { get; set; }
     public int OnlineCount { get; set; }
     public int SleeperCount { get; set; }
+    public int Fps { get; set; }
 }

@@ -1,10 +1,14 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using Newtonsoft.Json;
 using Carbon.Plugins;
 using Facepunch;
+using System.Text.RegularExpressions;
+using Carbon;
 using Newtonsoft.Json.Serialization;
 using Oxide.Core.Libraries;
+using Oxide.Core.Plugins;
 using UnityEngine;
 
 namespace Oxide.Plugins
@@ -12,6 +16,7 @@ namespace Oxide.Plugins
     [Info("RustPanelAPI", "ThePitereq", "1.0.0")]
     public class RustPanelAPI : CarbonPlugin
     {
+        [PluginReference] private readonly Plugin ChatNations;
         private string jwtToken = string.Empty;
         private static readonly Dictionary<string, string> headers = new();
         private static bool apiRunning = false;
@@ -22,6 +27,8 @@ namespace Oxide.Plugins
             ContractResolver = new CamelCasePropertyNamesContractResolver(),
             DateTimeZoneHandling = DateTimeZoneHandling.Utc
         };
+        
+        private static readonly Dictionary<ulong, BuildingPrivlidge> buildings = new();
 
         private const ulong MinSteamId = 76561197960265729UL;
         private const ulong MaxSteamId = 76561202255233023UL;
@@ -50,10 +57,18 @@ namespace Oxide.Plugins
             wipeId = SaveRestore.SaveCreatedTime.ToFileTimeUtc() / TimeSpan.TicksPerSecond * TimeSpan.TicksPerSecond;
             GetResponse();
             timer.Every(10f, SendEvents);
+            timer.Every(2f, SendChat);
+            timer.Every(2f, FetchWebChat);
+            if (ChatNations != null) 
+                Unsubscribe(nameof(OnPlayerChat));
             timer.Every(60f, SendStatus);
             timer.Every(5f, SendPlayerMarkers);
             timer.Every(60f, SendSleeperMarkers);
+            timer.Once(3f, SendCupboardMarkers);
+            timer.Every(120f, SendCupboardMarkers);
             EnableInventoryLookup();
+            foreach (var tc in BaseNetworkable.serverEntities.OfType<BuildingPrivlidge>())
+                buildings[tc.net.ID.Value] = tc;
         }
 
         private void Unload()
@@ -88,6 +103,8 @@ namespace Oxide.Plugins
             if (enable)
             {
                 Subscribe(nameof(OnPlayerConnected));
+                if (ChatNations != null) 
+                    Subscribe(nameof(OnPlayerChat));
                 Subscribe(nameof(OnPlayerDisconnected));
                 Subscribe(nameof(OnPlayerDeath));
                 Subscribe(nameof(OnEntityBuilt));
@@ -95,6 +112,7 @@ namespace Oxide.Plugins
             else
             {
                 Unsubscribe(nameof(OnPlayerConnected));
+                Unsubscribe(nameof(OnPlayerChat));
                 Unsubscribe(nameof(OnPlayerDisconnected));
                 Unsubscribe(nameof(OnPlayerDeath));
                 Unsubscribe(nameof(OnEntityBuilt));
@@ -112,6 +130,7 @@ namespace Oxide.Plugins
             status.mapUrl = MapUploader.ImageUrl ?? string.Empty;
             status.onlineCount = BasePlayer.activePlayerList.Count;
             status.sleeperCount = BasePlayer.sleepingPlayerList.Count;
+            status.fps = Mathf.RoundToInt(Performance.report.frameRateAverage);
             string body = JsonConvert.SerializeObject(status, jsonSettings);
             Pool.Free(ref status);
             webrequest.Enqueue(config.url + "/api/ingest/status", body, (code, response) =>
@@ -137,9 +156,22 @@ namespace Oxide.Plugins
             RemoveMarker("Player", player);
         }
 
+        private void OnEntitySpawned(BuildingPrivlidge bp) => buildings[bp.net.ID.Value] = bp;
+        
+        private void OnEntityKill(BuildingPrivlidge bp) => buildings.Remove(bp.net.ID.Value);
+
         private void SendPlayerMarkers() => SendMarkers(BasePlayer.activePlayerList, "Player", 10);
 
         private void SendSleeperMarkers() => SendMarkers(BasePlayer.sleepingPlayerList, "Sleeper", 90);
+
+        private static readonly List<BuildingPrivlidge> bpList = new();
+        
+        private void SendCupboardMarkers()
+        { 
+            bpList.Clear();
+            bpList.AddRange(buildings.Values);
+            SendEntityMarkers(bpList, "Cupboard", 150);
+        }
 
         private static readonly List<string> blacklistedMarkers = new()
         {
@@ -213,7 +245,7 @@ namespace Oxide.Plugins
                 markers.Add(marker);
                 if (markers.Count < 500) continue;
                 PostMarkers(markers);
-                for (int i = markers.Count; i >= 0; i--)
+                for (int i = markers.Count - 1; i >= 0; i--)
                 {
                     MarkerPayload tempMarker = markers[i];
                     Pool.Free(ref tempMarker);
@@ -224,7 +256,53 @@ namespace Oxide.Plugins
             if (markers.Count > 0)
             {
                 PostMarkers(markers);
-                for (int i = markers.Count; i >= 0; i--)
+                for (int i = markers.Count - 1; i >= 0; i--)
+                {
+                    MarkerPayload tempMarker = markers[i];
+                    Pool.Free(ref tempMarker);
+                }
+                markers.Clear();
+            }
+        }
+
+        private static readonly Dictionary<string, string> labelTranslations = new()
+        {
+            { "cupboard.tool.deployed", "Tool Cupboard" }
+        };
+        
+        private void SendEntityMarkers(IEnumerable<BaseEntity> entities, string type, int lifetimeSeconds)
+        {
+            if (!apiRunning) return;
+            foreach (BaseEntity ent in entities)
+            {
+                Vector3 position = ent.transform.position;
+                MarkerPayload marker = Pool.Get<MarkerPayload>();
+                marker.type = type;
+                marker.key = ent.net.ID.Value.ToString();
+                marker.owner = ent.OwnerID.ToString();
+                marker.x = Mathf.Round(position.x);
+                marker.z = Mathf.Round(position.z);
+                marker.label = labelTranslations.TryGetValue(ent.ShortPrefabName, out string label) ? label : ent.ShortPrefabName;
+                marker.lifetimeSeconds = lifetimeSeconds;
+                if (ent is BuildingPrivlidge bp)
+                {
+                    marker.details["Decays In"] = TimeSpan.FromMinutes(bp.GetProtectedMinutes()).ToString();
+                }
+                markers.Add(marker);
+                if (markers.Count < 500) continue;
+                PostMarkers(markers);
+                for (int i = markers.Count - 1; i >= 0; i--)
+                {
+                    MarkerPayload tempMarker = markers[i];
+                    Pool.Free(ref tempMarker);
+                }
+                markers.Clear();
+            }
+
+            if (markers.Count > 0)
+            {
+                PostMarkers(markers);
+                for (int i = markers.Count - 1; i >= 0; i--)
                 {
                     MarkerPayload tempMarker = markers[i];
                     Pool.Free(ref tempMarker);
@@ -281,6 +359,98 @@ namespace Oxide.Plugins
             });
         }
 
+        private static readonly List<GameChatMessage> chatList = new();
+        private static bool fetchingChat;
+
+        //Regular chat
+        private void OnPlayerChat(BasePlayer player, string message, ConVar.Chat.ChatChannel channel)
+        {
+            if (channel != ConVar.Chat.ChatChannel.Global || !TryGetSteamId(player, out long steamId)) return;
+            string text = Trim(message, 256);
+            if (string.IsNullOrWhiteSpace(text) || chatList.Count >= 100) return;
+            string name = Trim(player.displayName, MaxNameLength);
+            GameChatMessage mess = Pool.Get<GameChatMessage>();
+            mess.id = Guid.NewGuid();
+            mess.steamId = steamId;
+            mess.displayName = name.Length > 0 ? name : steamId.ToString();
+            mess.text = text;
+            mess.sentAt = DateTime.UtcNow;
+            chatList.Add(mess);
+        }
+        
+        //ChatNations chat
+        private void OnNationsChat(BasePlayer player, string message, ConVar.Chat.ChatChannel channel, string internalChannel, bool isGlobal, bool isOfficial)
+        {
+            if (!isOfficial) return;
+            if (channel != ConVar.Chat.ChatChannel.Global || !TryGetSteamId(player, out long steamId)) return;
+            string text = Trim(message, 256);
+            if (string.IsNullOrWhiteSpace(text) || chatList.Count >= 100) return;
+            string name = Trim($"{internalChannel}:{player.displayName}", MaxNameLength);
+            GameChatMessage mess = Pool.Get<GameChatMessage>();
+            mess.id = Guid.NewGuid();
+            mess.steamId = steamId;
+            mess.displayName = name.Length > 0 ? name : steamId.ToString();
+            mess.text = text;
+            mess.sentAt = DateTime.UtcNow;
+            chatList.Add(mess);
+        }
+
+        private void SendChat()
+        {
+            if (!apiRunning || chatList.Count == 0) return;
+            PostIngest("/api/ingest/chat", new { wipeId, messages = chatList }, "chat");
+            for (int i = chatList.Count - 1; i >= 0; i--)
+            {
+                GameChatMessage tempMess = chatList[i];
+                Pool.Free(ref tempMess);
+            }
+            chatList.Clear();
+        }
+
+        private void FetchWebChat()
+        {
+            if (!apiRunning || fetchingChat) return;
+            fetchingChat = true;
+            webrequest.Enqueue(config.url + "/api/ingest/chat/pending", "", (code, response) =>
+            {
+                fetchingChat = false;
+                if (code != 200) return;
+                WebChatResponse chat = JsonConvert.DeserializeObject<WebChatResponse>(response);
+                if (chat?.messages == null) return;
+                foreach (WebChatMessage message in chat.messages)
+                {
+                    string name = Regex.Replace(message.name, "[<>]", string.Empty);
+                    ConsoleNetwork.BroadcastToAllClients("chat.add", 0, message.steamId, $"<color=#aaee32>[WEB]</color> <color=#787878>{message.name}</color> » {message.text}");
+                    Puts($"[WEB CHAT] {name}: {message.text}");
+                }
+            }, this, RequestMethod.GET, headers, 10f);
+        }
+
+        private class WebChatResponse
+        {
+            public List<WebChatMessage> messages;
+        }
+
+        private class WebChatMessage
+        {
+            public string steamId;
+            public string name;
+            public string text;
+        }
+
+        private class GameChatMessage : Pool.IPooled
+        {
+            public Guid id;
+            public long steamId;
+            public string displayName;
+            public string text;
+            public DateTime sentAt;
+
+            public void EnterPool() { }
+
+            public void LeavePool() { }
+        }
+
         private void OnEntityBuilt(Planner plan, GameObject go)
         {
             BasePlayer player = plan?.GetOwnerPlayer();
@@ -310,6 +480,7 @@ namespace Oxide.Plugins
             public string mapUrl;
             public int onlineCount;
             public int sleeperCount;
+            public int fps;
 
             public void EnterPool() { }
 
@@ -320,6 +491,7 @@ namespace Oxide.Plugins
         {
             public string type;
             public string key;
+            public string owner;
             public float x;
             public float z;
             public string label;
@@ -383,7 +555,6 @@ namespace Oxide.Plugins
 
             public void LeavePool()
             {
-                itemDisplayName = string.Empty;
                 itemText = string.Empty;
             }
         }
@@ -487,8 +658,7 @@ namespace Oxide.Plugins
             iip.amount = item.amount;
             iip.slot = (int)offset + item.position;
             iip.itemSkin = (long)item.skin;
-            if (!string.IsNullOrEmpty(item.name))
-                iip.itemDisplayName = Trim(item.name, MaxNameLength);
+            iip.itemDisplayName = string.IsNullOrEmpty(item.name) ? item.info.displayName.english : item.name;
             if (!string.IsNullOrEmpty(item.text))
                 iip.itemText = item.text;
             return iip;
