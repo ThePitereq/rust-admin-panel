@@ -29,12 +29,13 @@ function slotsOf(items: Item[], range: { start: number; size: number }) {
 
 function Slot({ item, selected = false }: { item?: Item; selected?: boolean }) {
   const [broken, setBroken] = useState<string | null>(null)
-  const [tip, setTip] = useState<{ x: number; y: number; shown: boolean } | null>(null)
+  const [tip, setTip] = useState<{ x: number; y: number; maxWidth: number; shown: boolean } | null>(null)
   const baseSrc = item ? iconUrl(item.itemShortname) : ''
   const src = item?.skinIconUrl && broken !== item.skinIconUrl ? item.skinIconUrl : baseSrc
   const show = (el: HTMLElement) => {
     const r = el.getBoundingClientRect()
-    setTip({ x: r.left + r.width / 2, y: r.top, shown: true })
+    const panel = el.closest('[role="dialog"]')?.getBoundingClientRect().width ?? window.innerWidth
+    setTip({ x: r.left + r.width / 2, y: r.top, maxWidth: panel * 0.35, shown: true })
   }
   return (
     <div
@@ -58,13 +59,13 @@ function Slot({ item, selected = false }: { item?: Item; selected?: boolean }) {
         tip?.shown &&
         createPortal(
           <div
-            style={{ left: tip.x, top: tip.y }}
-            className="pointer-events-none fixed z-[60] mb-2 -translate-x-1/2 -translate-y-full border-2 border-rust-red bg-rust-black/90 px-2 py-1 text-center whitespace-nowrap"
+            style={{ left: tip.x, top: tip.y, maxWidth: tip.maxWidth }}
+            className="pointer-events-none fixed z-[60] mb-2 -translate-x-1/2 -translate-y-full w-max border-2 border-rust-red bg-rust-black/90 px-2 py-1 text-center break-words"
           >
             <div className="text-sm leading-tight font-normal text-rust-text">
               x{item.amount.toLocaleString('en-US')} {item.itemDisplayName || item.itemShortname}
             </div>
-            {item.itemText && <div className="text-xs font-normal text-rust-muted">{item.itemText}</div>}
+            {item.itemText && <div className="text-xs font-normal whitespace-pre-line text-rust-muted">{item.itemText}</div>}
           </div>,
           document.body,
         )}

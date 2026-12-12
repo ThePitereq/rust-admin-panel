@@ -6,10 +6,11 @@ interface ModalProps {
   info?: ReactNode
   onClose: () => void
   fullScreen?: boolean
+  maxHeight?: string
   children: ReactNode
 }
 
-export function Modal({ title, info, onClose, fullScreen = false, children }: ModalProps) {
+export function Modal({ title, info, onClose, fullScreen = false, maxHeight = 'max-h-full', children }: ModalProps) {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose()
@@ -27,7 +28,7 @@ export function Modal({ title, info, onClose, fullScreen = false, children }: Mo
         role="dialog"
         aria-label={title}
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-full max-w-full flex-col border-2 border-rust-red bg-rust-black/85 shadow-xl backdrop-blur-sm"
+        className={`flex ${maxHeight} max-w-full flex-col border-2 border-rust-red bg-rust-black/85 shadow-xl backdrop-blur-sm`}
       >
         <div className="flex h-14 shrink-0 items-center gap-4 bg-white/10 pr-2.5 pl-5">
           <h2 className="heading pt-1 text-4xl leading-none text-white">{title}</h2>
@@ -41,7 +42,7 @@ export function Modal({ title, info, onClose, fullScreen = false, children }: Mo
             ×
           </button>
         </div>
-        <div className="min-h-0 overflow-auto p-5">{children}</div>
+        <div className="chat-scroll min-h-0 overflow-auto p-5">{children}</div>
       </div>
     </div>
   )

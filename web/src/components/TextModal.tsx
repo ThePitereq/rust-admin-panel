@@ -20,8 +20,8 @@ export function TextModal({ title, file, onClose }: { title: string; file: strin
   }, [file])
 
   return (
-    <Modal title={title} onClose={onClose} fullScreen>
-      <div className="max-w-2xl min-w-[min(36rem,80vw)] text-sm leading-relaxed whitespace-pre-wrap text-rust-text">
+    <Modal title={title} onClose={onClose} fullScreen maxHeight="max-h-[80vh]">
+      <div className="max-w-2xl min-w-[min(36rem,80vw)] text-sm leading-relaxed break-words whitespace-pre-wrap text-rust-text">
         {failed ? <span className="text-rust-muted">This document is not available.</span> : (text ?? <span className="text-rust-muted">Loading...</span>)}
       </div>
     </Modal>

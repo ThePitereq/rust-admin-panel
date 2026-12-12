@@ -185,7 +185,14 @@ namespace Oxide.Plugins
             "Train Tunnel",
             "Ice Lake",
             "Underground Cave",
-            "DungeonBase"
+            "DungeonBase",
+            "Water Well",
+            "Oasis A",
+            "Oasis B",
+            "Oasis C",
+            "Canyon A",
+            "Canyon B",
+            "Canyon C"
         };
         
         private static readonly List<string> trackedLoot = new()
@@ -247,7 +254,7 @@ namespace Oxide.Plugins
                 string name = GetMonumentName(landmark);
                 if (string.IsNullOrWhiteSpace(name)) continue;
                 Vector3 position = landmark.transform.position;
-                if (blacklistedMarkers.Contains(name))
+                if (name.StartsWith('[') || blacklistedMarkers.Contains(name))
                 {
                     unwantedMonuments.Add(new { type = "Monument", key = $"{Mathf.RoundToInt(position.x)}_{Mathf.RoundToInt(position.z)}" });
                     continue;
