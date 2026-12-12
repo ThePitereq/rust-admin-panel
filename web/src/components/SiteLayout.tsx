@@ -3,8 +3,11 @@ import { NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
 import { useAdminMode } from '../hooks/useAdminMode'
 import { TextModal } from './TextModal'
+import { AccountDropdown } from './AccountDropdown'
 
 const LOGO_SRC = '/logo.png'
+
+const STEAM_LOGIN_URL = `${import.meta.env.VITE_API_URL ?? ''}/api/auth/steam/login`
 
 const navClass = ({ isActive }: { isActive: boolean }) =>
   `heading flex h-full items-center px-5 text-xl transition-colors ${
@@ -16,6 +19,7 @@ const navClass = ({ isActive }: { isActive: boolean }) =>
 export function SiteLayout() {
   const { isAuthenticated, role } = useAuth()
   const [adminMode, setAdminMode] = useAdminMode()
+  const [accountOpen, setAccountOpen] = useState(false)
   const [legalDoc, setLegalDoc] = useState<'terms' | 'privacy' | null>(null)
 
   return (
@@ -28,9 +32,21 @@ export function SiteLayout() {
           </NavLink>
           <nav className="ml-auto flex h-full">
             <NavLink to="/map" className={navClass}>Live Map</NavLink>
-            <NavLink to={isAuthenticated ? '/account' : '/login'} className={navClass}>
-              {isAuthenticated ? 'Account' : 'Login'}
-            </NavLink>
+            {isAuthenticated ? (
+              <div className="relative flex h-full">
+                <button
+                  type="button"
+                  aria-expanded={accountOpen}
+                  onClick={() => setAccountOpen(!accountOpen)}
+                  className={`cursor-pointer ${navClass({ isActive: accountOpen })}`}
+                >
+                  Account
+                </button>
+                {accountOpen && <AccountDropdown onClose={() => setAccountOpen(false)} />}
+              </div>
+            ) : (
+              <a href={STEAM_LOGIN_URL} className={navClass({ isActive: false })}>Login</a>
+            )}
             {role === 'Admin' && (
               <button
                 type="button"
@@ -66,15 +82,6 @@ export function SiteLayout() {
       </footer>
       {legalDoc === 'terms' && <TextModal title="Terms" file="/terms.txt" onClose={() => setLegalDoc(null)} />}
       {legalDoc === 'privacy' && <TextModal title="Privacy Policy" file="/privacy.txt" onClose={() => setLegalDoc(null)} />}
-    </div>
-  )
-}
-
-export function ComingSoonPage({ title }: { title: string }) {
-  return (
-    <div className="mx-auto max-w-7xl px-4 py-8">
-      <h1 className="heading text-5xl text-white">{title}</h1>
-      <p className="mt-3 text-rust-muted">Coming soon.</p>
     </div>
   )
 }

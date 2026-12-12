@@ -48,3 +48,17 @@ public class InventoryItemDto
     public string ItemDisplayName { get; set; } = string.Empty;
     public string ItemText { get; set; } = string.Empty;
 }
+
+public class ServerPlayersDto
+{
+    public List<ServerPlayerDto> Online { get; set; } = [];
+    public List<ServerPlayerDto>? Sleepers { get; set; }
+}
+
+public class ServerPlayerDto
+{
+    public string SteamId { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string? AvatarUrl { get; set; }
+    public DateTime? LastOnline { get; set; }
+}

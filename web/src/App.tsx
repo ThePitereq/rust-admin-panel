@@ -6,7 +6,7 @@ import { LoginPage } from './pages/LoginPage'
 import { PlayerPage } from './pages/PlayerPage'
 import { PlayersPage } from './pages/PlayersPage'
 import {SteamCallbackPage} from './pages/SteamCallbackPage.tsx';
-import { ComingSoonPage, SiteLayout } from './components/SiteLayout'
+import { SiteLayout } from './components/SiteLayout'
 import { LiveMapPage } from './pages/LiveMapPage'
 
 export default function App() {
@@ -16,7 +16,6 @@ export default function App() {
       <Route path="/auth/callback" element={<SteamCallbackPage />} />
       <Route element={<SiteLayout />}>
         <Route path="map" element={<LiveMapPage />} />
-        <Route path="account" element={<ComingSoonPage title="Account" />} />
       </Route>
       <Route element={<RequireAuth />}>
         <Route element={<Layout />}>

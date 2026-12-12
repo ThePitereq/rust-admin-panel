@@ -11,8 +11,7 @@ namespace RustAdminPanel.Infrastructure.Services;
 
 public partial class ChatService(AppDbContext db) : IChatService
 {
-    private const int MessageCount = 100;
-    private const int ConnectionCount = 30;
+    private const int EntryLimit = 50;
     private static readonly TimeSpan DeliveryWindow = TimeSpan.FromMinutes(1);
 
     public async Task IngestAsync(IngestChatRequest request, CancellationToken ct)
@@ -40,9 +39,9 @@ public partial class ChatService(AppDbContext db) : IChatService
     {
         long? wipeId = await CurrentWipeAsync(ct);
         if (wipeId is null) return [];
-        List<ChatEntryDto> messages = await db.ChatMessages.AsNoTracking().Where(m => m.WipeId == wipeId).OrderByDescending(m => m.SentAt).Take(MessageCount).Select(m => new ChatEntryDto { Id = m.Id, Author = m.Name, Text = m.Text, SentAt = m.SentAt, FromWeb = m.FromWeb }).ToListAsync(ct);
-        var connections = await db.PlayerEvents.AsNoTracking().Where(e => e.WipeId == wipeId && (e.Type == PlayerEventType.Connected || e.Type == PlayerEventType.Disconnected)).OrderByDescending(e => e.OccurredAt).Take(ConnectionCount).Select(e => new { e.Id, e.Type, e.Player.DisplayName, e.OccurredAt }).ToListAsync(ct);
-        return messages.Concat(connections.Select(e => new ChatEntryDto { Id = e.Id, Type = e.Type.ToString(), Author = e.DisplayName, SentAt = e.OccurredAt })).OrderBy(e => e.SentAt).ToList();
+        List<ChatEntryDto> messages = await db.ChatMessages.AsNoTracking().Where(m => m.WipeId == wipeId).OrderByDescending(m => m.SentAt).Take(EntryLimit).Select(m => new ChatEntryDto { Id = m.Id, Author = m.Name, Text = m.Text, SentAt = m.SentAt, FromWeb = m.FromWeb }).ToListAsync(ct);
+        var connections = await db.PlayerEvents.AsNoTracking().Where(e => e.WipeId == wipeId && (e.Type == PlayerEventType.Connected || e.Type == PlayerEventType.Disconnected)).OrderByDescending(e => e.OccurredAt).Take(EntryLimit).Select(e => new { e.Id, e.Type, e.Player.DisplayName, e.OccurredAt }).ToListAsync(ct);
+        return messages.Concat(connections.Select(e => new ChatEntryDto { Id = e.Id, Type = e.Type.ToString(), Author = e.DisplayName, SentAt = e.OccurredAt })).OrderBy(e => e.SentAt).TakeLast(EntryLimit).ToList();
     }
 
     public async Task<bool> SendFromWebAsync(long steamId, string text, CancellationToken ct)

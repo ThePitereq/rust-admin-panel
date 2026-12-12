@@ -20,7 +20,7 @@ export function SteamCallbackPage() {
             .then(() => setStatus('done'))
             .catch(() => setStatus('error'))
     }, [params, loginWithSteamCode])
-    if (status === 'done') return <Navigate to="/" replace />
+    if (status === 'done') return <Navigate to="/map" replace />
     return (
         <div className="flex min-h-screen items-center justify-center px-4">
             <div className="w-full max-w-sm space-y-4 rounded-lg border border-slate-800 bg-slate-950 p-6 text-center">

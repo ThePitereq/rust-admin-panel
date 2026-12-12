@@ -14,6 +14,7 @@ namespace RustAdminPanel.Api.Controllers;
 public class ChatController(IChatService chat) : ControllerBase
 {
     [HttpGet]
+    [AllowAnonymous]
     public async Task<ActionResult<List<ChatEntryDto>>> Get(CancellationToken ct) => Ok(await chat.GetRecentAsync(ct));
 
     [HttpPost]

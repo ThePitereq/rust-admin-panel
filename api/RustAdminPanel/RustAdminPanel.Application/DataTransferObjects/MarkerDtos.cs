@@ -35,7 +35,7 @@ public class IngestMarkerDto
     [Range(0, 7 * 24 * 3600)]
     public int LifetimeSeconds { get; set; }
 
-    [MaxLength(16)]
+    [MaxLength(32)]
     public Dictionary<string, string>? Details { get; set; }
 }
 

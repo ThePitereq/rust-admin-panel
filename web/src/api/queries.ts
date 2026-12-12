@@ -10,6 +10,7 @@ import type {
   AccountInfo,
   MapInfo,
   MarkerDto,
+  ServerPlayers,
   ChatEntry,
 } from './types'
 
@@ -93,11 +94,18 @@ export function useMapInventory(steamId: string) {
   })
 }
 
-export function useChat(enabled: boolean) {
+export function useServerPlayers(adminMode: boolean) {
+  return useQuery({
+    queryKey: ['map', 'players', adminMode],
+    queryFn: async () => (await api.get<ServerPlayers>('/api/map/players', { params: { adminMode } })).data,
+    refetchInterval: 5_000,
+  })
+}
+
+export function useChat() {
   return useQuery({
     queryKey: ['chat'],
     queryFn: async () => (await api.get<ChatEntry[]>('/api/chat')).data,
-    enabled,
     refetchInterval: 2_000,
   })
 }

@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using RustAdminPanel.Application.DataTransferObjects;
 using RustAdminPanel.Application.Interfaces;
 using RustAdminPanel.Domain.Entities;
+using RustAdminPanel.Domain.Enums;
 using RustAdminPanel.Infrastructure.Persistence;
 
 namespace RustAdminPanel.Infrastructure.Services;
@@ -70,6 +71,40 @@ public class PlayerService(AppDbContext db, IAssetService? assets = null, ISkinC
     {
         InventorySnapshot? snapshot = await db.InventorySnapshots.AsNoTracking().Include(s => s.Items).Where(s => s.PlayerId == id).OrderByDescending(s => s.CapturedAt).FirstOrDefaultAsync(ct);
         return snapshot is null ? null : await ToDtoAsync(snapshot, ct);
+    }
+
+    public async Task<ServerPlayersDto> GetServerPlayersAsync(bool includeSleepers, CancellationToken ct)
+    {
+        ServerPlayersDto result = new() { Sleepers = includeSleepers ? [] : null };
+        long? wipeId = await db.Wipes.OrderByDescending(w => w.StartedAt).Select(w => (long?)w.WipeId).FirstOrDefaultAsync(ct);
+        if (wipeId is null) 
+			return result;
+        DateTime now = DateTime.UtcNow;
+        var markers = await db.MapMarkers.AsNoTracking().Where(m => m.WipeId == wipeId && (m.ExpiresAt == null || m.ExpiresAt > now)).Where(m => m.Type == MarkerType.Player || (includeSleepers && m.Type == MarkerType.Sleeper)).Select(m => new { m.Type, m.Key, m.Label }).ToListAsync(ct);
+        List<long> steamIds = markers.Select(m => long.TryParse(m.Key, out long id) ? id : 0).Where(id => id > 0).ToList();
+        var known = await db.Players.AsNoTracking().Where(p => steamIds.Contains(p.SteamId))
+            .Select(p => new
+            {
+                p.SteamId,
+                p.AvatarHash,
+                LastOnline = p.Events.Where(e => e.Type == PlayerEventType.Disconnected).Max(e => (DateTime?)e.OccurredAt),
+            }).ToDictionaryAsync(p => p.SteamId.ToString(), ct);
+        foreach (var marker in markers)
+        {
+            known.TryGetValue(marker.Key, out var player);
+            ServerPlayerDto dto = new()
+            {
+                SteamId = marker.Key,
+                Name = marker.Label,
+                AvatarUrl = player?.AvatarHash is { } hash && assets?.Get(AssetKind.Avatar, hash) is not null ? $"/api/assets/avatar/{hash}" : null,
+                LastOnline = marker.Type == MarkerType.Sleeper ? player?.LastOnline : null,
+            };
+            if (marker.Type == MarkerType.Player) result.Online.Add(dto);
+            else result.Sleepers!.Add(dto);
+        }
+        result.Online = result.Online.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        result.Sleepers = result.Sleepers?.OrderByDescending(p => p.LastOnline ?? DateTime.MinValue).ToList();
+        return result;
     }
 
     public async Task<InventoryDto?> GetCurrentInventoryAsync(long steamId, CancellationToken ct)

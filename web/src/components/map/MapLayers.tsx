@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import { LootList } from './LootList'
 import { columnLabel, gridInfo, imageExtent, toFraction } from './mapTypes'
 import type { MapMarker } from './mapTypes'
 
@@ -93,15 +94,17 @@ function MarkerPin({ marker }: { marker: MapMarker }) {
 function InfoCard({ marker, onClose, onInventory }: { marker: MapMarker; onClose: () => void; onInventory?: () => void }) {
   const title = marker.kind === 'player' && !marker.online ? `${marker.label} (sleeping)` : marker.label
   return (
-    <div className="absolute bottom-full left-1/2 mb-3 w-56 -translate-x-1/2 cursor-default">
+    <div className={`absolute bottom-full left-1/2 mb-3 -translate-x-1/2 cursor-default ${marker.kind === 'monument' ? 'w-72' : 'w-56'}`}>
       <div className="border-2 border-rust-red bg-rust-black/85 p-3 shadow-xl backdrop-blur-sm">
         <div className="flex items-start gap-2">
-          <h3 className="heading flex-1 text-xl leading-tight text-white">{title}</h3>
+          <h3 className={`heading flex-1 leading-tight text-white ${marker.kind === 'monument' ? 'text-2xl' : 'text-xl'}`}>{title}</h3>
           <button type="button" onClick={onClose} title="Close" className="-mt-1 text-lg leading-none text-rust-muted hover:text-white">
             ×
           </button>
         </div>
-        {marker.details && marker.details.length > 0 ? (
+        {marker.kind === 'monument' ? (
+          <LootList details={marker.details} />
+        ) : marker.details && marker.details.length > 0 ? (
           <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
             {marker.details.map((d) => (
               <div key={d.label} className="contents">

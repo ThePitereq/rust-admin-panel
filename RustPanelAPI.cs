@@ -55,7 +55,9 @@ namespace Oxide.Plugins
             headers["X-Api-Key"] = config.apiKey;
             headers["Content-Type"] = "application/json";
             wipeId = SaveRestore.SaveCreatedTime.ToFileTimeUtc() / TimeSpan.TicksPerSecond * TimeSpan.TicksPerSecond;
+            SetupMonuments();
             GetResponse();
+            timer.Every(10f, SendChangedMonuments);
             timer.Every(10f, SendEvents);
             timer.Every(2f, SendChat);
             timer.Every(2f, FetchWebChat);
@@ -103,7 +105,7 @@ namespace Oxide.Plugins
             if (enable)
             {
                 Subscribe(nameof(OnPlayerConnected));
-                if (ChatNations != null) 
+                if (ChatNations == null) 
                     Subscribe(nameof(OnPlayerChat));
                 Subscribe(nameof(OnPlayerDisconnected));
                 Subscribe(nameof(OnPlayerDeath));
@@ -180,48 +182,157 @@ namespace Oxide.Plugins
             "Substation",
             "Train Tunnel",
             "Ice Lake",
-            "Underground Cave"
+            "Underground Cave",
+            "DungeonBase"
         };
         
-        private void SendMonumentMarkers()
+        private static readonly List<string> trackedLoot = new()
+        {
+            "crate_basic",
+            "crate_normal",
+            "crate_normal_2",
+            "crate_normal_2_food",
+            "crate_normal_2_medical",
+            "crate_elite",
+            "crate_tools",
+            "crate_mine",
+            "trash-pile-1",
+            "crate_ammunition",
+            "crate_fuel",
+            "crate_medical",
+            "loot_barrel_1",
+            "loot_barrel_2",
+            "loot-barrel-1",
+            "loot-barrel-2",
+            "oil_barrel",
+            "crate_underwater_basic",
+            "crate_underwater_advanced",
+            "codelockedhackablecrate",
+            "codelockedhackablecrate_oilrig",
+            "codelockedhackablecrate_ghostship",
+            "foodbox",
+        };
+
+        private static readonly Dictionary<string, string> lootGroups = new()
+        {
+            { "loot_barrel_1", "barrel" },
+            { "loot_barrel_2", "barrel" },
+            { "loot-barrel-1", "barrel" },
+            { "loot-barrel-2", "barrel" }
+        };
+
+        private class MonumentLoot
+        {
+            public LandmarkInfo landmark;
+            public string key;
+            public string name;
+            public Vector3 position;
+            public readonly Dictionary<string, int> counts = new();
+            public bool changed;
+        }
+
+        private readonly List<MonumentLoot> monuments = new();
+        private readonly Dictionary<ulong, (MonumentLoot monument, string loot)> trackedContainers = new();
+
+        private void SetupMonuments()
+        {
+            monuments.Clear();
+            trackedContainers.Clear();
+            foreach (var landmark in TerrainMeta.Path.Landmarks)
+            {
+                string name = GetMonumentName(landmark);
+                if (string.IsNullOrWhiteSpace(name) || blacklistedMarkers.Contains(name)) continue;
+                Vector3 position = landmark.transform.position;
+                monuments.Add(new MonumentLoot
+                {
+                    landmark = landmark,
+                    key = $"{Mathf.RoundToInt(position.x)}_{Mathf.RoundToInt(position.z)}",
+                    name = Trim(name.Replace("\n", " ").Trim(), MaxNameLength),
+                    position = position
+                });
+            }
+            foreach (var container in BaseNetworkable.serverEntities.OfType<LootContainer>())
+                TrackLoot(container);
+        }
+
+        private void OnEntitySpawned(LootContainer container) => TrackLoot(container);
+
+        private void OnEntityKill(LootContainer container)
+        {
+            if (container == null || container.net == null) return;
+            if (!trackedContainers.Remove(container.net.ID.Value, out var tracked)) return;
+            tracked.monument.counts[tracked.loot]--;
+            tracked.monument.changed = true;
+        }
+
+        private void TrackLoot(LootContainer container)
+        {
+            if (container == null || container.net == null) return;
+            string loot = container.ShortPrefabName;
+            if (!trackedLoot.Contains(loot) || trackedContainers.ContainsKey(container.net.ID.Value)) return;
+            if (lootGroups.TryGetValue(loot, out string renameLoot))
+                loot = renameLoot;
+            MonumentLoot monument = FindMonument(container.transform.position);
+            if (monument == null) return;
+            trackedContainers[container.net.ID.Value] = (monument, loot);
+            monument.counts.TryGetValue(loot, out int count);
+            monument.counts[loot] = count + 1;
+            monument.changed = true;
+        }
+
+        private MonumentLoot FindMonument(Vector3 position)
+        {
+            MonumentLoot closest = null;
+            float closestDistance = float.MaxValue;
+            foreach (var monument in monuments)
+            {
+                float distance = Vector3Ex.Distance2D(position, monument.position);
+                bool inside = monument.landmark is MonumentInfo info && info.Bounds.size != Vector3.zero ? info.IsInBounds(position) : config.distanceOverrides.TryGetValue(monument.name, out float radius) ? distance < radius : distance < 50f;
+                if (!inside || distance >= closestDistance) continue;
+                closest = monument;
+                closestDistance = distance;
+            }
+            return closest;
+        }
+
+        private void SendMonumentMarkers() => SendMonuments(onlyChanged: false);
+
+        private void SendChangedMonuments() => SendMonuments(onlyChanged: true);
+
+        private void SendMonuments(bool onlyChanged)
         {
             if (!apiRunning) return;
-            List<MarkerPayload> markers = new();
-            foreach (var monument in TerrainMeta.Path.Landmarks)
+            List<MarkerPayload> payload = new();
+            foreach (var monument in monuments)
             {
-                string name = GetMonumentName(monument);
-                if (string.IsNullOrWhiteSpace(name)) continue;
-                Vector3 position = monument.transform.position;
-                if (blacklistedMarkers.Contains(name))
-                {
-                    //string key = $"{Mathf.RoundToInt(position.x)}_{Mathf.RoundToInt(position.z)}";
-                    //PostIngest("/api/ingest/markers/remove", new { markers = new[] { new { type = "Monument", key } } }, "unwanted marker removal");
-                    continue;
-                }
-                markers.Add(new MarkerPayload
+                if (onlyChanged && !monument.changed) continue;
+                monument.changed = false;
+                MarkerPayload marker = new()
                 {
                     type = "Monument",
-                    key = $"{Mathf.RoundToInt(position.x)}_{Mathf.RoundToInt(position.z)}",
-                    x = Mathf.Round(position.x),
-                    z = Mathf.Round(position.z),
-                    label = Trim(name.Replace("\n", " ").Trim(), MaxNameLength),
+                    key = monument.key,
+                    x = Mathf.Round(monument.position.x),
+                    z = Mathf.Round(monument.position.z),
+                    label = monument.name,
                     lifetimeSeconds = 0
-                });
-                if (markers.Count < 500) continue;
-                PostMarkers(markers);
-                markers.Clear();
+                };
+                foreach (var loot in monument.counts)
+                    if (loot.Value > 0)
+                        marker.details[loot.Key] = loot.Value.ToString();
+                payload.Add(marker);
+                if (payload.Count < 500) continue;
+                PostMarkers(payload);
+                payload.Clear();
             }
-            if (markers.Count > 0) PostMarkers(markers);
+            if (payload.Count > 0) PostMarkers(payload);
         }
 
         private static string GetMonumentName(LandmarkInfo monument)
         {
             if (monument.displayPhrase.IsValid()) return monument.displayPhrase.translated;
             foreach (var prefab in World.SpawnedPrefabs)
-            {
-                if (prefab.Value.Count > 1) continue;
-                if (prefab.Value.Contains(monument.transform.gameObject)) return prefab.Key;
-            }
+                if (prefab.Value.Contains(monument.transform.gameObject)) 
+                    return prefab.Key;
             return string.Empty;
         }
 
@@ -501,6 +612,7 @@ namespace Oxide.Plugins
             public void EnterPool()
             {
                 details.Clear();
+                owner = null;
             }
 
             public void LeavePool() { }
@@ -578,8 +690,8 @@ namespace Oxide.Plugins
         {
             Belt = 0,
             Main = 6,
-            Clothing = 24,
-            BackpackContent = 32
+            Clothing = 30,
+            BackpackContent = 40
         }
 
         private void EnableInventoryLookup()
@@ -658,7 +770,7 @@ namespace Oxide.Plugins
             iip.amount = item.amount;
             iip.slot = (int)offset + item.position;
             iip.itemSkin = (long)item.skin;
-            iip.itemDisplayName = string.IsNullOrEmpty(item.name) ? item.info.displayName.english : item.name;
+            iip.itemDisplayName = Trim(string.IsNullOrEmpty(item.name) ? item.info.displayName.english : item.name, MaxNameLength);
             if (!string.IsNullOrEmpty(item.text))
                 iip.itemText = item.text;
             return iip;
@@ -733,6 +845,9 @@ namespace Oxide.Plugins
 
             [JsonProperty("API Key")]
             public string apiKey = "fill-it-up";
+
+            [JsonProperty("Monument Distance Overrides")]
+            public Dictionary<string, float> distanceOverrides = new();
         }
     }
 }

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { useChat, useSendChat } from '../../api/queries'
+import { useAccount, useChat, useSendChat } from '../../api/queries'
 import { useAuth } from '../../auth/useAuth'
 import { formatDateTime } from '../../lib/format'
 import {ChatEntry} from "../../api/types.ts";
@@ -20,8 +20,19 @@ function ChatLine({ entry }: { entry: ChatEntry }) {
 }
 export function GameChat() {
   const { isAuthenticated } = useAuth()
-  const { data: entries } = useChat(isAuthenticated)
+  const { data: entries } = useChat()
   const send = useSendChat()
+  const { data: account } = useAccount(isAuthenticated)
+  // The API enforces this too: only people the game server has reported have a display name.
+  const hasPlayed = Boolean(account?.displayName)
+  const canWrite = isAuthenticated && hasPlayed
+  const placeholder = !isAuthenticated
+    ? 'Login to use web to RUST chat…'
+    : !account
+      ? 'Loading…'
+      : hasPlayed
+        ? 'Write to the game chat…'
+        : 'Join the server once to write here…'
   const [text, setText] = useState('')
   const list = useRef<HTMLOListElement>(null)
   const atBottom = useRef(true)
@@ -49,7 +60,6 @@ export function GameChat() {
         }}
         className="chat-scroll min-h-0 flex-1 space-y-1 overflow-y-auto p-3 text-sm break-words"
       >
-        {!isAuthenticated && <li className="text-rust-muted">Log in to see the chat.</li>}
         {entries?.map((m) =>
           m.type === 'Message' ? (
               <ChatLine key={m.id} entry={m} />
@@ -69,9 +79,9 @@ export function GameChat() {
           <input
             value={text}
             onChange={(e) => setText(e.target.value)}
-            disabled={!isAuthenticated}
+            disabled={!canWrite}
             maxLength={128}
-            placeholder={isAuthenticated ? 'Write to the game chat…' : 'Login to use web to RUST chat…'}
+            placeholder={placeholder}
             className="w-full bg-transparent text-rust-text outline-none placeholder:text-rust-muted"
           />
         </label>

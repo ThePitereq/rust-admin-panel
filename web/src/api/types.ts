@@ -60,6 +60,20 @@ export interface AccountInfo {
   role: string
   createdAt: string
   lastLoginAt: string
+  displayName: string | null
+  avatarUrl: string | null
+}
+
+export interface ServerPlayer {
+  steamId: string
+  name: string
+  avatarUrl: string | null
+  lastOnline: string | null
+}
+
+export interface ServerPlayers {
+  online: ServerPlayer[]
+  sleepers: ServerPlayer[] | null
 }
 
 export interface ServerStatus {

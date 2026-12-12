@@ -143,7 +143,7 @@ The Vite dev server proxies `/api` to the API, so no CORS setup is needed.
 | POST | `/api/ingest/status` | API key | Server status sample (online, sleepers), upserts wipe info (map size, seed, URL) |
 | POST | `/api/ingest/chat` | API key | Global chat messages from the game |
 | GET | `/api/ingest/chat/pending` | API key | Messages written on the website, each returned once |
-| GET | `/api/chat` | JWT | Recent chat, joins and disconnects of the current wipe |
+| GET | `/api/chat` | none | Recent chat, joins and disconnects of the current wipe |
 | POST | `/api/chat` | JWT | Send a message to the game (only for players who played on the server, rate limited) |
 | POST | `/api/ingest/markers` | API key | Add or move map markers (up to 500), each with a lifetime |
 | POST | `/api/ingest/markers/remove` | API key | Remove markers by type and key |
@@ -182,7 +182,7 @@ The Vite dev server proxies `/api` to the API, so no CORS setup is needed.
   once in the background through Steam's `GetPublishedFileDetails` (no key needed). The title goes to `SkinInfos` and
   the preview picture is downloaded as an `ItemSkin` asset (never the skin package itself). Ids Steam does not know
   (skins that come with the game) keep the plain item icon and are asked again after a day.
-- **Chat.** Only the global channel, readable after signing in. Both directions are polled every 2 seconds: the
+- **Chat.** Only the global channel, readable by anyone, writing needs a sign-in. Both directions are polled every 2 seconds: the
   plugin posts game messages and fetches web ones. Rich-text tags are removed, web messages older than a minute are
   not delivered.
 - **Two kinds of auth.** The plugin uses a static API key, the panel uses a short-lived JWT obtained by
@@ -215,7 +215,7 @@ The generic module channel (M16) can be built earlier if M13 starts first.
 
 Decided so far (they drive the authorisation model, so every position-related feature must follow them):
 
-- **Public visitors** see only an empty map and public events. No players, bases or inventories.
+- **Public visitors** see only an empty map and public events. No positions, bases or inventories; only the names of players who are online.
 - **Default is visible.** A player does not need a panel account to appear on the map of the people allowed to see them.
   Because such players never signed up, they must be able to opt out in game (a plugin chat command), and the panel
   offers the same toggle after login.

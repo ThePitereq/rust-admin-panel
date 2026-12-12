@@ -8,6 +8,7 @@ import { GridLayer, MarkerLayer } from '../components/map/MapLayers'
 import { gridCell } from '../components/map/mapTypes'
 import type { MapMarker, WorldPoint } from '../components/map/mapTypes'
 import { MapViewport } from '../components/map/MapViewport'
+import { PlayerList } from '../components/map/PlayerList'
 import { toMapMarker } from '../components/map/markerStyles'
 import { mockMapSize } from '../components/map/mockMapData'
 import { useAdminMode } from '../hooks/useAdminMode'
@@ -76,10 +77,11 @@ export function LiveMapPage() {
         Live Map
       </h1>
 
+      <div className="pointer-events-none absolute top-16 right-8 bottom-6 z-10 flex w-72 flex-col items-end gap-4">
       <CollapsiblePanel
         title="Map Settings"
         side="right"
-        className="top-16 right-8 w-72 items-end"
+        className="relative! w-72 shrink-0 items-end"
         bodyClassName="w-72 p-4"
       >
         <ul className="space-y-2">
@@ -113,6 +115,11 @@ export function LiveMapPage() {
           </dd>
         </dl>
       </CollapsiblePanel>
+
+      <CollapsiblePanel title="Players" side="right" className="relative! min-h-0 w-72 items-end" bodyClassName="flex w-72 flex-col p-4 text-sm">
+        <PlayerList adminMode={adminMode} />
+      </CollapsiblePanel>
+      </div>
 
       <CollapsiblePanel title="Game Chat" side="left" className="bottom-6 left-8 max-h-[50vh] w-96 max-w-[calc(100%-4rem)]" bodyClassName="flex flex-col">
         <GameChat />
