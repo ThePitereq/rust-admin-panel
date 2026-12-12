@@ -4,18 +4,22 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "predev": "node scripts/local-files.mjs",
+    "prebuild": "node scripts/local-files.mjs",
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource-variable/open-sans": "^5.3.1",
+    "@fontsource/bebas-neue": "^5.3.1",
+    "@fontsource/permanent-marker": "^5.3.1",
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/react-query": "^5.108.4",
     "axios": "^1.21.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-router-dom": "^7.18.7",
     "tailwindcss": "^4.3.5"
   },
   "devDependencies": {

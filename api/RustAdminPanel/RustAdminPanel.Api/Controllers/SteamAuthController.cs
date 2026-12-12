@@ -42,12 +42,12 @@ public class SteamAuthController(IConfiguration config, JwtTokenService tokens, 
         AuthenticateResult result = await HttpContext.AuthenticateAsync(ExternalScheme);
         await HttpContext.SignOutAsync(ExternalScheme);
         if (!result.Succeeded || !TryGetSteamId(result.Principal, out long steamId))
-            return Redirect($"{frontend}/login?error=steam");
+            return Redirect($"{frontend}/?error=steam");
         AccountRole role = IsAdmin(steamId) ? AccountRole.Admin : AccountRole.Player;
         await account.SignInAsync(steamId, role, HttpContext.RequestAborted);
         string code = CreateCode();
         cache.Set(CodeCachePrefix + code, new PendingLogin(steamId, role.ToString()), codeLifetime);
-        return Redirect($"{frontend}/auth/callback?code={Uri.EscapeDataString(code)}");
+        return Redirect($"{frontend}/?code={Uri.EscapeDataString(code)}");
     }
     
     [HttpPost("exchange")]

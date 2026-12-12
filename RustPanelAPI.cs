@@ -1,10 +1,14 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using Newtonsoft.Json;
 using Carbon.Plugins;
 using Facepunch;
+using System.Text.RegularExpressions;
+using Carbon;
 using Newtonsoft.Json.Serialization;
 using Oxide.Core.Libraries;
+using Oxide.Core.Plugins;
 using UnityEngine;
 
 namespace Oxide.Plugins
@@ -12,6 +16,7 @@ namespace Oxide.Plugins
     [Info("RustPanelAPI", "ThePitereq", "1.0.0")]
     public class RustPanelAPI : CarbonPlugin
     {
+        [PluginReference] private readonly Plugin ChatNations;
         private string jwtToken = string.Empty;
         private static readonly Dictionary<string, string> headers = new();
         private static bool apiRunning = false;
@@ -22,6 +27,8 @@ namespace Oxide.Plugins
             ContractResolver = new CamelCasePropertyNamesContractResolver(),
             DateTimeZoneHandling = DateTimeZoneHandling.Utc
         };
+        
+        private static readonly Dictionary<ulong, BuildingPrivlidge> buildings = new();
 
         private const ulong MinSteamId = 76561197960265729UL;
         private const ulong MaxSteamId = 76561202255233023UL;
@@ -47,10 +54,23 @@ namespace Oxide.Plugins
         {
             headers["X-Api-Key"] = config.apiKey;
             headers["Content-Type"] = "application/json";
-            wipeId = SaveRestore.SaveCreatedTime.ToFileTimeUtc();
+            wipeId = SaveRestore.SaveCreatedTime.ToFileTimeUtc() / TimeSpan.TicksPerSecond * TimeSpan.TicksPerSecond;
+            SetupMonuments();
             GetResponse();
+            timer.Every(10f, SendChangedMonuments);
             timer.Every(10f, SendEvents);
+            timer.Every(2f, SendChat);
+            timer.Every(2f, FetchWebChat);
+            if (ChatNations != null) 
+                Unsubscribe(nameof(OnPlayerChat));
+            timer.Every(60f, SendStatus);
+            timer.Every(5f, SendPlayerMarkers);
+            timer.Every(60f, SendSleeperMarkers);
+            timer.Once(3f, SendCupboardMarkers);
+            timer.Every(120f, SendCupboardMarkers);
             EnableInventoryLookup();
+            foreach (var tc in BaseNetworkable.serverEntities.OfType<BuildingPrivlidge>())
+                buildings[tc.net.ID.Value] = tc;
         }
 
         private void Unload()
@@ -71,6 +91,11 @@ namespace Oxide.Plugins
                 }
                 Puts("RustAdminPanel reached. Enabling API sending requests...");
                 TryToggleAPI(true);
+                SendStatus();
+                SendSleeperMarkers();
+                SendMonumentMarkers();
+                if (unwantedMonuments.Count > 0)
+                    PostIngest("/api/ingest/markers/remove", new { markers = unwantedMonuments.Take(500) }, "unwanted marker removal");
             }, this, RequestMethod.GET, headers, 10f);
         }
 
@@ -82,6 +107,8 @@ namespace Oxide.Plugins
             if (enable)
             {
                 Subscribe(nameof(OnPlayerConnected));
+                if (ChatNations == null) 
+                    Subscribe(nameof(OnPlayerChat));
                 Subscribe(nameof(OnPlayerDisconnected));
                 Subscribe(nameof(OnPlayerDeath));
                 Subscribe(nameof(OnEntityBuilt));
@@ -89,15 +116,342 @@ namespace Oxide.Plugins
             else
             {
                 Unsubscribe(nameof(OnPlayerConnected));
+                Unsubscribe(nameof(OnPlayerChat));
                 Unsubscribe(nameof(OnPlayerDisconnected));
                 Unsubscribe(nameof(OnPlayerDeath));
                 Unsubscribe(nameof(OnEntityBuilt));
             }
         }
 
-        private void OnPlayerConnected(BasePlayer player) => AddBasicIngest(player, "Connected", new { });
+        private void SendStatus()
+        {
+            if (!apiRunning) return;
+            StatusPayload status = Pool.Get<StatusPayload>();
+            status.capturedAt = DateTime.UtcNow;
+            status.wipeId = wipeId;
+            status.mapSize = (int)World.Size;
+            status.mapSeed = World.Seed;
+            status.mapUrl = MapUploader.ImageUrl ?? string.Empty;
+            status.onlineCount = BasePlayer.activePlayerList.Count;
+            status.sleeperCount = BasePlayer.sleepingPlayerList.Count;
+            status.fps = Mathf.RoundToInt(Performance.report.frameRateAverage);
+            string body = JsonConvert.SerializeObject(status, jsonSettings);
+            Pool.Free(ref status);
+            webrequest.Enqueue(config.url + "/api/ingest/status", body, (code, response) =>
+            {
+                if (code != 200)
+                {
+                    Puts($"Failed to send server status. ({code}) Response: {response}");
+                    Puts("Disabling API calls...");
+                    TryToggleAPI(false);
+                }
+            }, this, RequestMethod.POST, headers, 10f);
+        }
 
-        private void OnPlayerDisconnected(BasePlayer player, string dcReason) => AddBasicIngest(player, "Disconnected", new { reason = dcReason } );
+        private void OnPlayerConnected(BasePlayer player)
+        {
+            AddBasicIngest(player, "Connected", new { });
+            RemoveMarker("Sleeper", player);
+        }
+
+        private void OnPlayerDisconnected(BasePlayer player, string dcReason)
+        {
+            AddBasicIngest(player, "Disconnected", new { reason = dcReason } );
+            RemoveMarker("Player", player);
+        }
+
+        private void OnEntitySpawned(BuildingPrivlidge bp) => buildings[bp.net.ID.Value] = bp;
+        
+        private void OnEntityKill(BuildingPrivlidge bp) => buildings.Remove(bp.net.ID.Value);
+
+        private void SendPlayerMarkers() => SendMarkers(BasePlayer.activePlayerList, "Player", 10);
+
+        private void SendSleeperMarkers() => SendMarkers(BasePlayer.sleepingPlayerList, "Sleeper", 90);
+
+        private static readonly List<BuildingPrivlidge> bpList = new();
+        
+        private void SendCupboardMarkers()
+        { 
+            bpList.Clear();
+            bpList.AddRange(buildings.Values);
+            SendEntityMarkers(bpList, "Cupboard", 150);
+        }
+
+        private static readonly List<string> blacklistedMarkers = new()
+        {
+            "",
+            "X",
+            "Substation",
+            "Train Tunnel",
+            "Ice Lake",
+            "Underground Cave",
+            "DungeonBase"
+        };
+        
+        private static readonly List<string> trackedLoot = new()
+        {
+            "crate_basic",
+            "crate_normal",
+            "crate_normal_2",
+            "crate_normal_2_food",
+            "crate_normal_2_medical",
+            "crate_elite",
+            "crate_tools",
+            "crate_mine",
+            "trash-pile-1",
+            "crate_ammunition",
+            "crate_fuel",
+            "crate_medical",
+            "loot_barrel_1",
+            "loot_barrel_2",
+            "loot-barrel-1",
+            "loot-barrel-2",
+            "oil_barrel",
+            "crate_underwater_basic",
+            "crate_underwater_advanced",
+            "codelockedhackablecrate",
+            "codelockedhackablecrate_oilrig",
+            "codelockedhackablecrate_ghostship",
+            "foodbox",
+        };
+
+        private static readonly Dictionary<string, string> lootGroups = new()
+        {
+            { "loot_barrel_1", "barrel" },
+            { "loot_barrel_2", "barrel" },
+            { "loot-barrel-1", "barrel" },
+            { "loot-barrel-2", "barrel" }
+        };
+
+        private class MonumentLoot
+        {
+            public LandmarkInfo landmark;
+            public string key;
+            public string name;
+            public Vector3 position;
+            public readonly Dictionary<string, int> counts = new();
+            public bool changed;
+        }
+
+        private readonly List<MonumentLoot> monuments = new();
+        private readonly List<object> unwantedMonuments = new();
+        private readonly Dictionary<ulong, (MonumentLoot monument, string loot)> trackedContainers = new();
+
+        private void SetupMonuments()
+        {
+            monuments.Clear();
+            unwantedMonuments.Clear();
+            trackedContainers.Clear();
+            foreach (var landmark in TerrainMeta.Path.Landmarks)
+            {
+                string name = GetMonumentName(landmark);
+                if (string.IsNullOrWhiteSpace(name)) continue;
+                Vector3 position = landmark.transform.position;
+                if (blacklistedMarkers.Contains(name))
+                {
+                    unwantedMonuments.Add(new { type = "Monument", key = $"{Mathf.RoundToInt(position.x)}_{Mathf.RoundToInt(position.z)}" });
+                    continue;
+                }
+                monuments.Add(new MonumentLoot
+                {
+                    landmark = landmark,
+                    key = $"{Mathf.RoundToInt(position.x)}_{Mathf.RoundToInt(position.z)}",
+                    name = Trim(name.Replace("\n", " ").Trim(), MaxNameLength),
+                    position = position
+                });
+            }
+            foreach (var container in BaseNetworkable.serverEntities.OfType<LootContainer>())
+                TrackLoot(container);
+        }
+
+        private void OnEntitySpawned(LootContainer container) => TrackLoot(container);
+
+        private void OnEntityKill(LootContainer container)
+        {
+            if (container == null || container.net == null) return;
+            if (!trackedContainers.Remove(container.net.ID.Value, out var tracked)) return;
+            tracked.monument.counts[tracked.loot]--;
+            tracked.monument.changed = true;
+        }
+
+        private void TrackLoot(LootContainer container)
+        {
+            if (container == null || container.net == null) return;
+            string loot = container.ShortPrefabName;
+            if (!trackedLoot.Contains(loot) || trackedContainers.ContainsKey(container.net.ID.Value)) return;
+            if (lootGroups.TryGetValue(loot, out string renameLoot))
+                loot = renameLoot;
+            MonumentLoot monument = FindMonument(container.transform.position);
+            if (monument == null) return;
+            trackedContainers[container.net.ID.Value] = (monument, loot);
+            monument.counts.TryGetValue(loot, out int count);
+            monument.counts[loot] = count + 1;
+            monument.changed = true;
+        }
+
+        private MonumentLoot FindMonument(Vector3 position)
+        {
+            MonumentLoot closest = null;
+            float closestDistance = float.MaxValue;
+            foreach (var monument in monuments)
+            {
+                float distance = Vector3Ex.Distance2D(position, monument.position);
+                bool inside = monument.landmark is MonumentInfo info && info.Bounds.size != Vector3.zero ? info.IsInBounds(position) : config.distanceOverrides.TryGetValue(monument.name, out float radius) ? distance < radius : distance < 50f;
+                if (!inside || distance >= closestDistance) continue;
+                closest = monument;
+                closestDistance = distance;
+            }
+            return closest;
+        }
+
+        private void SendMonumentMarkers() => SendMonuments(onlyChanged: false);
+
+        private void SendChangedMonuments() => SendMonuments(onlyChanged: true);
+
+        private void SendMonuments(bool onlyChanged)
+        {
+            if (!apiRunning) return;
+            List<MarkerPayload> payload = new();
+            foreach (var monument in monuments)
+            {
+                if (onlyChanged && !monument.changed) continue;
+                monument.changed = false;
+                MarkerPayload marker = new()
+                {
+                    type = "Monument",
+                    key = monument.key,
+                    x = Mathf.Round(monument.position.x),
+                    z = Mathf.Round(monument.position.z),
+                    label = monument.name,
+                    lifetimeSeconds = 0
+                };
+                foreach (var loot in monument.counts)
+                    if (loot.Value > 0)
+                        marker.details[loot.Key] = loot.Value.ToString();
+                payload.Add(marker);
+                if (payload.Count < 500) continue;
+                PostMarkers(payload);
+                payload.Clear();
+            }
+            if (payload.Count > 0) PostMarkers(payload);
+        }
+
+        private static string GetMonumentName(LandmarkInfo monument)
+        {
+            if (monument.displayPhrase.IsValid()) return monument.displayPhrase.translated;
+            foreach (var prefab in World.SpawnedPrefabs)
+                if (prefab.Value.Contains(monument.transform.gameObject)) 
+                    return prefab.Key;
+            return string.Empty;
+        }
+
+        private static readonly List<MarkerPayload> markers = new();
+
+        private void SendMarkers(IEnumerable<BasePlayer> players, string type, int lifetimeSeconds)
+        {
+            if (!apiRunning) return;
+            foreach (BasePlayer player in players)
+            {
+                if (!TryGetSteamId(player, out long steamId)) continue;
+                Vector3 position = player.transform.position;
+                MarkerPayload marker = Pool.Get<MarkerPayload>();
+                marker.type = type;
+                marker.key = steamId.ToString();
+                marker.x = Mathf.Round(position.x);
+                marker.z = Mathf.Round(position.z);
+                marker.label = Trim(player.displayName, MaxNameLength);
+                marker.lifetimeSeconds = lifetimeSeconds;
+                marker.details["health"] = Mathf.CeilToInt(player.health).ToString();
+                markers.Add(marker);
+                if (markers.Count < 500) continue;
+                PostMarkers(markers);
+                for (int i = markers.Count - 1; i >= 0; i--)
+                {
+                    MarkerPayload tempMarker = markers[i];
+                    Pool.Free(ref tempMarker);
+                }
+                markers.Clear();
+            }
+
+            if (markers.Count > 0)
+            {
+                PostMarkers(markers);
+                for (int i = markers.Count - 1; i >= 0; i--)
+                {
+                    MarkerPayload tempMarker = markers[i];
+                    Pool.Free(ref tempMarker);
+                }
+                markers.Clear();
+            }
+        }
+
+        private static readonly Dictionary<string, string> labelTranslations = new()
+        {
+            { "cupboard.tool.deployed", "Tool Cupboard" }
+        };
+        
+        private void SendEntityMarkers(IEnumerable<BaseEntity> entities, string type, int lifetimeSeconds)
+        {
+            if (!apiRunning) return;
+            foreach (BaseEntity ent in entities)
+            {
+                Vector3 position = ent.transform.position;
+                MarkerPayload marker = Pool.Get<MarkerPayload>();
+                marker.type = type;
+                marker.key = ent.net.ID.Value.ToString();
+                marker.owner = ent.OwnerID.ToString();
+                marker.x = Mathf.Round(position.x);
+                marker.z = Mathf.Round(position.z);
+                marker.label = labelTranslations.TryGetValue(ent.ShortPrefabName, out string label) ? label : ent.ShortPrefabName;
+                marker.lifetimeSeconds = lifetimeSeconds;
+                if (ent is BuildingPrivlidge bp)
+                {
+                    marker.details["Decays In"] = TimeSpan.FromMinutes(bp.GetProtectedMinutes()).ToString();
+                }
+                markers.Add(marker);
+                if (markers.Count < 500) continue;
+                PostMarkers(markers);
+                for (int i = markers.Count - 1; i >= 0; i--)
+                {
+                    MarkerPayload tempMarker = markers[i];
+                    Pool.Free(ref tempMarker);
+                }
+                markers.Clear();
+            }
+
+            if (markers.Count > 0)
+            {
+                PostMarkers(markers);
+                for (int i = markers.Count - 1; i >= 0; i--)
+                {
+                    MarkerPayload tempMarker = markers[i];
+                    Pool.Free(ref tempMarker);
+                }
+                markers.Clear();
+            }
+        }
+
+        private void PostMarkers(List<MarkerPayload> markers) => PostIngest("/api/ingest/markers", new { wipeId, savedAt = DateTime.UtcNow, markers }, "map markers");
+
+        private void RemoveMarker(string type, BasePlayer player)
+        {
+            if (!apiRunning || !TryGetSteamId(player, out long steamId)) return;
+            PostIngest("/api/ingest/markers/remove", new { markers = new[] { new { type, key = steamId.ToString() } } }, "marker removal");
+        }
+
+        private void PostIngest(string path, object payload, string what)
+        {
+            string body = JsonConvert.SerializeObject(payload, jsonSettings);
+            webrequest.Enqueue(config.url + path, body, (code, response) =>
+            {
+                if (code != 200)
+                {
+                    Puts($"Failed to send {what}. ({code}) Response: {response}");
+                    Puts("Disabling API calls...");
+                    TryToggleAPI(false);
+                }
+            }, this, RequestMethod.POST, headers, 10f);
+        }
 
         private void OnPlayerDeath(BasePlayer player, HitInfo info)
         {
@@ -125,6 +479,98 @@ namespace Oxide.Plugins
             });
         }
 
+        private static readonly List<GameChatMessage> chatList = new();
+        private static bool fetchingChat;
+
+        //Regular chat
+        private void OnPlayerChat(BasePlayer player, string message, ConVar.Chat.ChatChannel channel)
+        {
+            if (channel != ConVar.Chat.ChatChannel.Global || !TryGetSteamId(player, out long steamId)) return;
+            string text = Trim(message, 256);
+            if (string.IsNullOrWhiteSpace(text) || chatList.Count >= 100) return;
+            string name = Trim(player.displayName, MaxNameLength);
+            GameChatMessage mess = Pool.Get<GameChatMessage>();
+            mess.id = Guid.NewGuid();
+            mess.steamId = steamId;
+            mess.displayName = name.Length > 0 ? name : steamId.ToString();
+            mess.text = text;
+            mess.sentAt = DateTime.UtcNow;
+            chatList.Add(mess);
+        }
+        
+        //ChatNations chat
+        private void OnNationsChat(BasePlayer player, string message, ConVar.Chat.ChatChannel channel, string internalChannel, bool isGlobal, bool isOfficial)
+        {
+            if (!isOfficial) return;
+            if (channel != ConVar.Chat.ChatChannel.Global || !TryGetSteamId(player, out long steamId)) return;
+            string text = Trim(message, 256);
+            if (string.IsNullOrWhiteSpace(text) || chatList.Count >= 100) return;
+            string name = Trim($"{internalChannel}:{player.displayName}", MaxNameLength);
+            GameChatMessage mess = Pool.Get<GameChatMessage>();
+            mess.id = Guid.NewGuid();
+            mess.steamId = steamId;
+            mess.displayName = name.Length > 0 ? name : steamId.ToString();
+            mess.text = text;
+            mess.sentAt = DateTime.UtcNow;
+            chatList.Add(mess);
+        }
+
+        private void SendChat()
+        {
+            if (!apiRunning || chatList.Count == 0) return;
+            PostIngest("/api/ingest/chat", new { wipeId, messages = chatList }, "chat");
+            for (int i = chatList.Count - 1; i >= 0; i--)
+            {
+                GameChatMessage tempMess = chatList[i];
+                Pool.Free(ref tempMess);
+            }
+            chatList.Clear();
+        }
+
+        private void FetchWebChat()
+        {
+            if (!apiRunning || fetchingChat) return;
+            fetchingChat = true;
+            webrequest.Enqueue(config.url + "/api/ingest/chat/pending", "", (code, response) =>
+            {
+                fetchingChat = false;
+                if (code != 200) return;
+                WebChatResponse chat = JsonConvert.DeserializeObject<WebChatResponse>(response);
+                if (chat?.messages == null) return;
+                foreach (WebChatMessage message in chat.messages)
+                {
+                    string name = Regex.Replace(message.name, "[<>]", string.Empty);
+                    ConsoleNetwork.BroadcastToAllClients("chat.add", 0, message.steamId, $"<color=#aaee32>[WEB]</color> <color=#787878>{name}</color> » {message.text}");
+                    Puts($"[WEB CHAT] {name}: {message.text}");
+                }
+            }, this, RequestMethod.GET, headers, 10f);
+        }
+
+        private class WebChatResponse
+        {
+            public List<WebChatMessage> messages;
+        }
+
+        private class WebChatMessage
+        {
+            public string steamId;
+            public string name;
+            public string text;
+        }
+
+        private class GameChatMessage : Pool.IPooled
+        {
+            public Guid id;
+            public long steamId;
+            public string displayName;
+            public string text;
+            public DateTime sentAt;
+
+            public void EnterPool() { }
+
+            public void LeavePool() { }
+        }
+
         private void OnEntityBuilt(Planner plan, GameObject go)
         {
             BasePlayer player = plan?.GetOwnerPlayer();
@@ -144,6 +590,42 @@ namespace Oxide.Plugins
 
         private readonly List<EventPayload> sendList = new();
         private static readonly Queue<EventPayload> queue = new();
+        
+        private class StatusPayload : Pool.IPooled
+        {
+            public long wipeId;
+            public DateTime capturedAt;
+            public int mapSize;
+            public long mapSeed;
+            public string mapUrl;
+            public int onlineCount;
+            public int sleeperCount;
+            public int fps;
+
+            public void EnterPool() { }
+
+            public void LeavePool() { }
+        }
+
+        private class MarkerPayload : Pool.IPooled
+        {
+            public string type;
+            public string key;
+            public string owner;
+            public float x;
+            public float z;
+            public string label;
+            public int lifetimeSeconds;
+            public Dictionary<string, string> details = new();
+
+            public void EnterPool()
+            {
+                details.Clear();
+                owner = null;
+            }
+
+            public void LeavePool() { }
+        }
 
         private class EventPayload : Pool.IPooled
         {
@@ -194,7 +676,6 @@ namespace Oxide.Plugins
 
             public void LeavePool()
             {
-                itemDisplayName = string.Empty;
                 itemText = string.Empty;
             }
         }
@@ -218,8 +699,8 @@ namespace Oxide.Plugins
         {
             Belt = 0,
             Main = 6,
-            Clothing = 24,
-            BackpackContent = 32
+            Clothing = 30,
+            BackpackContent = 40
         }
 
         private void EnableInventoryLookup()
@@ -298,8 +779,7 @@ namespace Oxide.Plugins
             iip.amount = item.amount;
             iip.slot = (int)offset + item.position;
             iip.itemSkin = (long)item.skin;
-            if (!string.IsNullOrEmpty(item.name))
-                iip.itemDisplayName = Trim(item.name, MaxNameLength);
+            iip.itemDisplayName = Trim(string.IsNullOrEmpty(item.name) ? item.info.displayName.english : item.name, MaxNameLength);
             if (!string.IsNullOrEmpty(item.text))
                 iip.itemText = item.text;
             return iip;
@@ -374,6 +854,9 @@ namespace Oxide.Plugins
 
             [JsonProperty("API Key")]
             public string apiKey = "fill-it-up";
+
+            [JsonProperty("Monument Distance Overrides")]
+            public Dictionary<string, float> distanceOverrides = new();
         }
     }
 }

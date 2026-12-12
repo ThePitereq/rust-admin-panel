@@ -11,7 +11,6 @@ public class IngestEventsRequest
 
 public class IngestEventDto
 {
-    
     [Range(76561197960265729, 76561202255233023)]
     public long SteamId { get; set; }
     
@@ -24,6 +23,5 @@ public class IngestEventDto
     public string Type { get; set; } = string.Empty;
 
     public DateTime OccurredAt { get; set; }
-
     public JsonElement? Data { get; set; }
 }

@@ -2,52 +2,49 @@
 
 ![CI](https://github.com/ThePitereq/rust-admin-panel/actions/workflows/ci.yml/badge.svg)
 
-A full-stack admin panel for browsing player data from a RUST game server.
+A full-stack live map for a RUST game server, with extra views for admins.
 
 A RUST server plugin (C#) sends events and inventory snapshots to this API. The API stores them in
-PostgreSQL through EF Core, and a React admin panel reads them back over a JWT-protected REST API.
+PostgreSQL through EF Core, and a single-page React map reads them back over a REST API. Everything happens on that
+one page: players, chat, inventories and the account are panels and popups over the map.
 
 ```
 RUST plugin --POST /api/ingest/*--> ASP.NET Core API --EF Core--> PostgreSQL
  (API key)                                |
-                      React panel <--GET /api/*-- (JWT)
+                         React map <--GET /api/*-- (public, more with a JWT)
 ```
 
 ## Status
 
 Work in progress. Implemented so far:
 
-- [x] Solution structure with layered architecture, PostgreSQL via Docker Compose
-- [x] Domain model, EF Core mapping and initial migration
-- [x] Ingest endpoints protected with an API key
-- [x] Admin login (JWT) and read endpoints (players, inventory, stats)
-- [x] xUnit tests running against a real PostgreSQL (Testcontainers)
-- [x] React panel: login, dashboard, player list with search and paging, player details
-- [x] GitHub Actions workflow (build and tests for the API, lint and build for the web app)
-- [x] Deployment to a dedicated server (Docker, Nginx reverse proxy, Let's Encrypt)
-- [x] The actual RUST plugin that feeds the API (events are simulated with `.http` files for now)
-- [x] Plugin performance (batching, bounded queue, retries), idempotent ingest (`eventId`), `WipeId`
-- [x] Steam login, `Admin` / `Player` roles, public portal split from the private admin host, account deletion
-- [ ] Server-to-plugin command channel, audit log, moderation tools (kick, mute, ban, notes)
-- [ ] Map foundation (map image, coordinate transform, public map with monuments)
-- [ ] Live player positions (10 s), per-viewer filtering, opt-out toggles for self and sleepers
-- [ ] Public events map (monument crate counts, cargo ship icon, Chinook crate)
-- [ ] Public statistics and server metrics (FPS, player count)
+- [x] Layered ASP.NET Core API, EF Core with PostgreSQL, Docker Compose
+- [x] Ingest endpoints protected with an API key, fed by the Carbon plugin
+- [x] Steam sign-in, `Admin` / `Player` roles, account deletion
+- [x] Single-page map: map image, monuments, grid, live players, sleepers and tool cupboards
+- [x] Server FPS and player counts, player list with search (sleepers for admins)
+- [x] Inventory popup with the in-game slot layout, item icons and skin names
+- [x] Loot counts in monuments
+- [x] Game chat on the website, with joins, disconnects and sending to the game
+- [x] xUnit tests against a real PostgreSQL (Testcontainers), GitHub Actions
+- [x] Deployment to a dedicated server (Docker, Nginx reverse proxy, TLS)
+- [ ] Plugin reliability: reconnect after a failed request, retries, bounded queue, idempotent ingest
+- [ ] Visibility between team mates and friends, opting out of the map
+- [ ] Cargo ship and Chinook crate markers
 - [ ] Movement heatmap
-- [ ] Generic module channel and plugin integrations (Virtual Quarries, Monument Mutations, Shoppy Stock, Item Bank)
-- [ ] Chat window with joins and disconnects
-- [ ] Inventory module and item giving (skin catalogue, `item.text`)
-- [ ] Cupboard map (owned cupboards, remaining decay time)
-- [ ] RUST-themed style and mobile layout
+- [ ] Plugin integrations (Virtual Quarries, Monument Mutations, Shoppy Stock, Item Bank)
+- [ ] Mobile layout
 - [ ] Hardening (CD through GHCR, restore test, load test, privacy documentation)
 
 ## Tech stack
 
 **Backend:** ASP.NET Core (.NET 10), EF Core 10 with Npgsql, PostgreSQL 18, JWT bearer auth, Serilog, OpenAPI
 
-**Frontend:** React 18, TypeScript, Vite, React Router, TanStack Query, axios, Tailwind CSS 4
+**Frontend:** React 18, TypeScript, Vite, TanStack Query, axios, Tailwind CSS 4
 
 **Tests and tooling:** xUnit, FluentAssertions, Moq, Testcontainers, Docker Compose, GitHub Actions
+
+**AI assistance:** Claude Code, used for Tailwind CSS styling, website layout, bug hunting, documentation and descriptions, and speeding up repetitive work
 
 ## Repository layout
 
@@ -92,6 +89,8 @@ Copy `api/RustAdminPanel/RustAdminPanel.Api/appsettings.Development.example.json
 | `Admin:SteamIds` | SteamIDs that get the `Admin` role after signing in through Steam |
 | `Frontend:BaseUrl` | Address of the web app, where the API redirects after the Steam sign-in |
 | `Ingest:ApiKey` | Key the RUST plugin sends in the `X-Api-Key` header |
+| `Steam:ApiKey` | Optional Steam Web API key, used to fetch player avatars; without it the default avatar is shown |
+| `Assets:StoragePath` | Folder for files the API downloads (map images, avatars...), default `data/assets` |
 
 Use different values in any non-local environment (environment variables such as `Jwt__Key` work as well).
 
@@ -125,82 +124,104 @@ The Vite dev server proxies `/api` to the API, so no CORS setup is needed.
 
 `api/RustAdminPanel/RustAdminPanel.Api/ingest-test.http` contains ready-made requests that simulate the plugin
 (set the API key at the top of the file). They can be run from Rider's HTTP client.
-`auth-test.http` covers the read endpoints (paste a token from the panel's local storage at the top of the file).
+`auth-test.http` covers the signed-in endpoints (paste a token from the page's local storage at the top of the file).
 
 ## API overview
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
 | GET | `/api/auth/steam/login` | none | Redirect to the Steam sign-in page |
-| GET | `/api/auth/steam/callback` | Steam | Create or update the account, redirect to the panel with a one-time code |
+| GET | `/api/auth/steam/callback` | Steam | Create or update the account, redirect to the map with a one-time code |
 | POST | `/api/auth/steam/exchange` | one-time code | Exchange the code for a JWT |
 | POST | `/api/ingest/events` | API key | Batch of player events (up to 500) |
 | POST | `/api/ingest/inventory` | API key | Inventory snapshot of one player |
 | POST | `/api/ingest/inventories` | API key | Batch of inventory snapshots (up to 50) |
 | POST | `/api/ingest/status` | API key | Server status sample (online, sleepers), upserts wipe info (map size, seed, URL) |
-| GET | `/api/players` | JWT | Paged list, `search`, `page`, `pageSize` |
-| GET | `/api/players/{id}` | JWT | Player profile with the 50 latest events |
-| GET | `/api/players/{id}/inventory` | JWT | Latest inventory snapshot |
-| GET | `/api/stats/overview` | JWT | Dashboard counters |
+| POST | `/api/ingest/chat` | API key | Global chat messages from the game |
+| GET | `/api/ingest/chat/pending` | API key | Messages written on the website, each returned once |
+| GET | `/api/chat` | none | Recent chat, joins and disconnects of the current wipe |
+| POST | `/api/chat` | JWT | Send a message to the game (only for players who played on the server, rate limited) |
+| POST | `/api/ingest/markers` | API key | Add or move map markers (up to 500), each with a lifetime |
+| POST | `/api/ingest/markers/remove` | API key | Remove markers by type and key |
+| GET | `/api/map` | none | Current map: wipe, size and the address of the stored image (null until downloaded) |
+| GET | `/api/map/markers` | optional JWT | Markers of the current wipe the viewer may see (`adminMode=false` shows an admin the player view) |
+| GET | `/api/map/players/{steamId}/inventory` | JWT | Latest inventory in the current wipe, for admins or the player themselves |
+| GET | `/api/assets/{kind}/{key}` | none | A stored file (`map/<wipeId>`, `avatar/<hash>`, `itemskin/<skinId>`), cached by the browser |
+| GET | `/api/assets/icon?shortname=` | none | Item icon, downloaded from the Carbon CDN on first use |
+| GET | `/api/map/players` | optional JWT | Names of online players; admins also get the sleepers |
+| GET | `/api/account` | JWT | Own account |
+| DELETE | `/api/account` | JWT | Delete the account and all data linked to it |
 | GET | `/api/health` | none | Liveness check |
 
 ## Design notes
 
-- **Flexible event data.** Each event has a fixed envelope (player, type, time) and a free-form JSON `data`
-  field stored as `jsonb`. New data can be added in the plugin without changing the API. The panel renders known
-  event types nicely and shows unknown ones as raw JSON.
+- **Event data.** Each event has a fixed envelope (player, type, time) and a free-form JSON `data` field stored as
+  `jsonb`. The map only uses connects and disconnects (chat lines, when a sleeper was last online).
 - **SteamID handling.** SteamIDs are stored as `bigint` in the database and `long` in the backend. API responses
   return them as strings, because JavaScript cannot represent 64-bit integers exactly.
-- **Timestamps** are stored as `timestamptz`, so the plugin should send UTC times (ISO 8601 with a `Z` suffix).
-- **Two kinds of auth.** The plugin uses a static API key, the panel uses a short-lived JWT obtained by
-  signing in through Steam (one-time code exchange, so the token never appears in a URL).
+- **Timestamps** are stored as `timestamptz`, so the plugin sends UTC times.
+- **Inventories.** Only the latest one is shown, so each player keeps a single snapshot per wipe. Status samples
+  older than a day are removed.
+- **Ingest.** Events, inventories and status are written one request at a time, so two requests cannot create the
+  same player or wipe. Sending the same event batch twice stores it twice.
+- **Polling and limits.** The page polls every 3 to 30 seconds. Anonymous answers of the polled endpoints are cached
+  for 2 seconds (signed-in requests are never cached), and `/api/map` and `/api/chat` accept 300 requests per 10
+  seconds from one address. Sending chat messages and signing in have their own, much lower limits.
+- **Downloaded files (assets).** External files (map image, avatars, item icons, skin previews) are fetched by the
+  API and served from its own storage, so visitors never contact outside hosts and the CSP stays closed. Every
+  `AssetKind` has a policy in `AssetPolicies` (https only, listed hosts, size limit, JPEG/PNG checked by file
+  signature, no redirects, cache time). Item icons are requested by shortname only, the API builds the address.
+  A stored file is never replaced, so the key must change when the content changes.
+- **Map markers.** Everything on the map is one table keyed by `(Type, Key)` holding the latest state. The plugin
+  re-sends a marker to move it and keep it alive; once `lifetimeSeconds` passes without an update it is no longer
+  returned (0 = until removed or the wipe ends). The web app picks the look from the type (`markerStyles.ts`).
+- **Skins.** The inventory only stores the skin id. Unknown ids are looked up in the background through the Steam
+  Web API (with `Steam:ApiKey` also unlisted items are found). The title goes to `SkinInfos` and the preview picture
+  is downloaded as an `ItemSkin` asset, never the skin package itself.
+- **Chat.** Only the global channel. Anyone can read it; writing needs a sign-in and at least one visit to the game
+  server. The plugin posts game messages and fetches web ones every 2 seconds. Web messages older than a minute are
+  not delivered. In-game mutes do not apply to web messages yet.
+- **Two kinds of auth.** The plugin uses a static API key, the website a JWT obtained by signing in through Steam
+  (one-time code exchange, so the token never appears in a URL). Tokens cannot be revoked before they expire.
+
+## Visibility and privacy
+
+- **Everyone** sees the map, monuments and their loot, server statistics, the game chat with joins and disconnects,
+  and the names, SteamIDs and avatars of online players.
+- **Signed-in players** additionally see their own position, sleeper, cupboards and inventory.
+- **Admins** see all positions, sleepers, cupboards and inventories. The "Admin mode" switch shows them the player
+  view. The role comes from `Admin:SteamIds` and works on any host the site is served from.
+- **The API enforces it.** Positions and inventories a viewer may not see are never sent to the browser.
+- **Deletion:** a player can delete their account and the data linked to it. New data is collected again if they keep
+  playing.
+- **Storage in the browser:** short-lived cookies during the Steam sign-in, then the session token and interface
+  preferences in local storage. No analytics or advertising.
 
 ## Roadmap
 
-The panel is being turned from a single-admin tool into a portal for every player on the server (PVE),
-signed in with Steam. Planned milestones, in order:
+| Milestone | Scope |
+|---|---|
+| Plugin reliability | Reconnect after errors, retries, bounded queue, `eventId` with a unique index |
+| Team and friend visibility | Team mates (from RUST) and mutual friends see each other; players can opt out |
+| Events map | Cargo ship and Chinook crate markers |
+| Heatmap | Positions aggregated into a coarse grid per wipe |
+| Integrations | Virtual Quarries, Monument Mutations, Shoppy Stock, Item Bank |
+| Mobile layout | Responsive panels and popups |
+| Hardening | CD through GHCR, backup restore test, load test, data retention |
 
-| # | Milestone | Scope |
-|---|---|---|
-| M8 | Plugin performance and data model | Event queue with batching (one request in flight, bounded queue, retries only on 5xx, drop on 4xx), client-generated `eventId` with a unique index (idempotent ingest), `WipeId` on all data, plugin/API contract versioning |
-| M9 | Steam login, roles, public/private split | Steam OpenID, roles `Admin` / `Player`, admin SteamID allow-list, one-time code exchanged for a JWT, public portal host separated from the private admin and ingest host, rate limiting, account and data deletion |
-| M10 | Command channel, audit log, moderation | Server-to-plugin command queue (long polling or WebRCON), idempotent execution, audit log, kick / mute / ban and player notes |
-| M11 | Map foundation | Map image uploaded by the plugin and cached, coordinate transform, public empty map with monuments (Leaflet, `CRS.Simple`) |
-| M12 | Live positions | Positions every 10 s, server-side per-viewer filtering, SignalR push, opt-out toggles for own position and for sleepers, admins see everyone |
-| M13 | Public events map | Click a monument to see its current crate count, cargo ship icon, Chinook crate marker (no airdrops) |
-| M14 | Public stats and server metrics | Ready-made statistics sent periodically by the plugin (leaderboards per wipe), server FPS and player count |
-| M15 | Movement heatmap | Positions aggregated into a coarse grid per wipe by a background service, heatmap overlay on the map |
-| M16 | Generic module channel and integrations | `POST /api/ingest/modules/{name}` (latest state as `jsonb`): Virtual Quarries (15 min), Monument Mutations (on create, with disposal time), Shoppy Stock (prices and banks public, player currencies private), Item Bank (5 min, owner and admins only) |
-| M17 | Chat | SignalR, rich-text tag sanitising, length and rate limits, mutes, joins and disconnects shown in the window, web-to-game messages through the command channel |
-| M18 | Inventory module and item giving | Real slot layout, backpack button, item icons, skin ID catalogue with display names (optional name prefix for sorting custom items), `item.text`, giving through the command channel with audit |
-| M19 | Cupboard map | Owned tool cupboards with remaining decay time, visible to the owner, authorised players and admins |
-| M20 | RUST-themed style, mobile layout | Visual rework, responsive layout, optional PWA (can run in parallel after M9) |
-| M21 | Hardening | CD through GHCR, backup restore test, load test (positions, chat), privacy and retention documentation, deletion covering all new data |
+## Customising
 
-Dependencies: `M8 -> M9 -> M10`, `M9 -> M11 -> M12 -> M15`, `M10 -> M17, M18`, `M16 -> M13, M14, M19`.
-The generic module channel (M16) can be built earlier if M13 or M14 start first.
+These files in `web/public/` belong to whoever runs the site. They are git-ignored, so an update never overwrites them.
 
-## Visibility and privacy rules
+| File | Purpose |
+|---|---|
+| `config.json` | `{ "title": "Rust Server Map" }`, shown in the header and on the browser tab |
+| `logo.png` | Your logo (header and favicon). Without it `logo_template.png` is used |
+| `terms.txt`, `privacy.txt` | Texts of the footer popups |
 
-Decided so far (they drive the authorisation model, so every position-related feature must follow them):
-
-- **Public visitors** see only an empty map and public events. No players, bases or inventories.
-- **Default is visible.** A player does not need a panel account to appear on the map of the people allowed to see them.
-  Because such players never signed up, they must be able to opt out in game (a plugin chat command), and the panel
-  offers the same toggle after login.
-- **Who can see whom.** Player A sees player B only if B is A's team mate (taken from RUST) or A and B are
-  **mutual friends** in the plugin (both have added each other). A one-way friendship shows nothing.
-- **The plugin decides, the API enforces.** The plugin sends a "who may see me" relation snapshot whenever it changes,
-  and the API filters positions on the server for every viewer. The client never receives data it may not show.
-- **Admins** see everyone, but only through the private admin host.
-- **Sleepers are hidden by default.** A button on the map page shows them for the viewer. The same visibility rules
-  as for online players apply (team mates and mutual friends only, admins see everyone), so the button never
-  reveals anyone the viewer is not allowed to see.
-- **Private data:** Item Bank contents and player currencies are visible only to the owner and admins; tool cupboards
-  only to the owner, authorised players and admins.
-- **Heatmap** uses a coarse grid with a minimum player count per cell and ignores players who opted out.
-- **Deletion:** a player can delete their account and all linked data. Each milestone that adds data must extend the deletion.
-- **Not planned:** notifications and multi-account detection.
+`config.json`, `terms.txt` and `privacy.txt` are created with placeholders by `npm run dev` and `npm run build`.
+The production files are part of the `web` image, so rebuild it after changing them
+(`docker compose -f docker-compose.prod.yml --env-file .env up -d --build web`).
 
 ## Deployment
 
@@ -261,6 +282,7 @@ If the public host goes through the Cloudflare proxy, NPM must restore the clien
 | `WEB_BIND`, `WEB_PORT` | Address and port the `web` container listens on (reached by NPM) |
 | `TRUSTED_PROXY` | NPM address as CIDR, trusted for `X-Forwarded-*` together with the Docker network |
 | `FRONTEND_URL` | Public panel address, e.g. `https://rust.<domain>` (Steam sign-in redirects here) |
+| `STEAM_API_KEY` | Optional, for player avatars (https://steamcommunity.com/dev/apikey) |
 | `ADMIN_STEAM_ID` | SteamID of the administrator (more admins: `Admin__SteamIds__1`, ... in compose) |
 
 The server needs outbound HTTPS to `steamcommunity.com`, because the API verifies every Steam sign-in there.
@@ -276,6 +298,9 @@ docker compose -f docker-compose.prod.yml --env-file .env up -d --build
 docker compose -f docker-compose.prod.yml ps
 docker image prune -f
 ```
+
+Downloaded files live in the `assets` Docker volume (`/app/data`). They can always be fetched again from their
+source URLs, so the volume is not critical to back up.
 
 Migrations are applied by the API on start (`Database__MigrateOnStartup`). Changing an already deployed migration
 is not allowed; add a new one instead.

@@ -1,3 +1,4 @@
+﻿using System.Globalization;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using RustAdminPanel.Application.DataTransferObjects;
@@ -8,9 +9,28 @@ using RustAdminPanel.Infrastructure.Persistence;
 
 namespace RustAdminPanel.Infrastructure.Services;
 
-public class IngestService(AppDbContext db) : IIngestService
+public class IngestService(AppDbContext db, IAssetService? assets = null, ISkinCatalogService? skins = null) : IIngestService
 {
-    public async Task<int> IngestEventsAsync(IngestEventsRequest request, CancellationToken ct)
+    private static readonly SemaphoreSlim writeLock = new(1, 1);
+
+    public async Task<int> IngestEventsAsync(IngestEventsRequest request, CancellationToken ct) => await LockedAsync(() => AddEventsAsync(request, ct), ct);
+
+    public async Task<int> IngestInventoriesAsync(IngestInventoriesRequest request, CancellationToken ct) => await LockedAsync(() => SaveInventoriesAsync(request, ct), ct);
+
+    public async Task IngestStatusAsync(IngestStatusRequest request, CancellationToken ct) => await LockedAsync(async () =>
+    {
+        await SaveStatusAsync(request, ct);
+        return 0;
+    }, ct);
+
+    private static async Task<int> LockedAsync(Func<Task<int>> write, CancellationToken ct)
+    {
+        await writeLock.WaitAsync(ct);
+        try { return await write(); }
+        finally { writeLock.Release(); }
+    }
+
+    private async Task<int> AddEventsAsync(IngestEventsRequest request, CancellationToken ct)
     {
         List<long> steamIds = request.Events.Select(e => e.SteamId).Distinct().ToList();
         Dictionary<long, Player> players = await db.Players.Where(p => steamIds.Contains(p.SteamId)).ToDictionaryAsync(p => p.SteamId, ct);
@@ -31,18 +51,27 @@ public class IngestService(AppDbContext db) : IIngestService
         return request.Events.Count;
     }
     
-    public async Task<int> IngestInventoriesAsync(IngestInventoriesRequest request, CancellationToken ct)
+    private async Task<int> SaveInventoriesAsync(IngestInventoriesRequest request, CancellationToken ct)
     {
         List<long> steamIds = request.Inventories.Select(i => i.SteamId).Distinct().ToList();
         Dictionary<long, Player> players = await db.Players.Where(p => steamIds.Contains(p.SteamId)).ToDictionaryAsync(p => p.SteamId, ct);
-        foreach (var inventory in request.Inventories)
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        foreach (var inventory in request.Inventories.GroupBy(i => (i.SteamId, i.WipeId)).Select(g => g.MaxBy(i => i.CapturedAt)!))
+        {
+            IQueryable<InventorySnapshot> stored = db.InventorySnapshots.Where(s => s.Player.SteamId == inventory.SteamId && s.WipeId == inventory.WipeId);
+            if (await stored.AnyAsync(s => s.CapturedAt > inventory.CapturedAt, ct)) continue;
+            await stored.ExecuteDeleteAsync(ct);
             AddSnapshot(players, inventory);
+        }
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        skins?.Refresh(request.Inventories.SelectMany(i => i.Items).Select(i => i.ItemSkin).Where(s => s > 0).Distinct().ToList());
         return request.Inventories.Count;
     }
 
-    public async Task IngestStatusAsync(IngestStatusRequest request, CancellationToken ct)
+    private async Task SaveStatusAsync(IngestStatusRequest request, CancellationToken ct)
     {
+        await db.StatusSnapshots.Where(s => s.CapturedAt < request.CapturedAt.AddDays(-1)).ExecuteDeleteAsync(ct);
         db.StatusSnapshots.Add(new()
         {
             Id = Guid.CreateVersion7(),
@@ -50,6 +79,7 @@ public class IngestService(AppDbContext db) : IIngestService
             CapturedAt = request.CapturedAt,
             OnlineCount = request.OnlineCount,
             SleeperCount = request.SleeperCount,
+            Fps = request.Fps,
         });
         Wipe? wipe = await db.Wipes.FindAsync([request.WipeId], ct);
         if (wipe is null)
@@ -65,6 +95,8 @@ public class IngestService(AppDbContext db) : IIngestService
         wipe.MapSeed = request.MapSeed;
         wipe.MapUrl = request.MapUrl;
         await db.SaveChangesAsync(ct);
+        if (assets is not null && request.MapUrl.Length > 0)
+            assets.Request(AssetKind.Map, request.WipeId.ToString(CultureInfo.InvariantCulture), request.MapUrl);
     }
 
     public async Task IngestInventoryAsync(IngestInventoryRequest request, CancellationToken ct) => await IngestInventoriesAsync(new() { Inventories = [ request ] }, ct);
@@ -99,7 +131,6 @@ public class IngestService(AppDbContext db) : IIngestService
             if (seenAt > player.LastSeen) player.LastSeen = seenAt;
             return player;
         }
-
         player = new()
         {
             Id = Guid.CreateVersion7(),

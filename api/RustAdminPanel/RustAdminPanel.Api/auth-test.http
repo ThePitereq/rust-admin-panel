@@ -3,25 +3,13 @@
 # Sign in through Steam in the panel and copy rap.token from the browser local storage.
 @token = paste-token-here
 
-### Dashboard
-GET {{host}}/api/stats/overview
+### Own account
+GET {{host}}/api/account
 Authorization: Bearer {{token}}
 
-### Player List
-GET {{host}}/api/players?page=1&pageSize=20
+### Latest inventory
+GET {{host}}/api/map/players/76561198083939668/inventory
 Authorization: Bearer {{token}}
 
-### Search
-GET {{host}}/api/players?search=Test
-Authorization: Bearer {{token}}
-
-### Profile
-GET {{host}}/api/players/01a22d2b-c24c-722c-9fca-f0ef8a411b84
-Authorization: Bearer {{token}}
-
-### Equipment
-GET {{host}}/api/players/01a22d2b-c24c-722c-9fca-f0ef8a411b84/inventory
-Authorization: Bearer {{token}}
-
-### No Token (401 TEST)
-GET {{host}}/api/players
+### Without a token this returns 401
+GET {{host}}/api/account
