@@ -13,6 +13,7 @@ import { toMapMarker } from '../components/map/markerStyles'
 import { mockMapSize } from '../components/map/mockMapData'
 import { setCursor } from '../hooks/cursorStore'
 import { useAdminMode } from '../hooks/useAdminMode'
+import { useStoredToggles } from '../hooks/useStoredToggles'
 
 const FALLBACK_MAP = '/procedural_template.jpg'
 
@@ -36,7 +37,7 @@ function isVisible(marker: MapMarker, layers: Record<Layer, boolean>) {
 
 export function LiveMapPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [layers, setLayers] = useState<Record<Layer, boolean>>({
+  const [layers, setLayer] = useStoredToggles<Layer>('mapLayers', {
     monuments: true,
     players: true,
     sleepers: true,
@@ -91,7 +92,7 @@ export function LiveMapPage() {
                 <input
                   type="checkbox"
                   checked={layers[layer]}
-                  onChange={(e) => setLayers((l) => ({ ...l, [layer]: e.target.checked }))}
+                  onChange={(e) => setLayer(layer, e.target.checked)}
                   className="size-4 accent-rust-red"
                 />
                 {layerLabels[layer]}
