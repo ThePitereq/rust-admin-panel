@@ -9,7 +9,9 @@ export function useStoredToggles<K extends string>(storageKey: string, defaults:
         const value = stored?.[key]
         if (typeof value === 'boolean') result[key] = value
       }
-    } catch { }
+    } catch {
+      //ay carrumba
+    }
     return result
   })
 
