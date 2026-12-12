@@ -394,7 +394,9 @@ namespace Oxide.Plugins
 
         private static readonly Dictionary<string, string> labelTranslations = new()
         {
-            { "cupboard.tool.deployed", "Tool Cupboard" }
+            { "cupboard.tool.deployed", "Tool Cupboard" },
+            { "cupboard.tool.retro.deployed", "Tool Cupboard" },
+            { "cupboard.tool.shockbyte.deployed", "Tool Cupboard" }
         };
         
         private void SendEntityMarkers(IEnumerable<BaseEntity> entities, string type, int lifetimeSeconds)
@@ -412,9 +414,7 @@ namespace Oxide.Plugins
                 marker.label = labelTranslations.TryGetValue(ent.ShortPrefabName, out string label) ? label : ent.ShortPrefabName;
                 marker.lifetimeSeconds = lifetimeSeconds;
                 if (ent is BuildingPrivlidge bp)
-                {
-                    marker.details["Decays In"] = TimeSpan.FromMinutes(bp.GetProtectedMinutes()).ToString();
-                }
+                    marker.details["Decays In"] = FormatDecay(bp.GetProtectedMinutes());
                 markers.Add(marker);
                 if (markers.Count < 500) continue;
                 PostMarkers(markers);
@@ -436,6 +436,15 @@ namespace Oxide.Plugins
                 }
                 markers.Clear();
             }
+        }
+        
+        private static string FormatDecay(float minutes)
+        {
+            TimeSpan time = TimeSpan.FromMinutes(minutes);
+            if (time.TotalMinutes < 1) return "Decaying!";
+            if (time.TotalDays >= 1) return $"{(int)time.TotalDays}d {time.Hours}h";
+            if (time.TotalHours >= 1) return $"{time.Hours}h {time.Minutes}m";
+            return $"{time.Minutes}m";
         }
 
         private void PostMarkers(List<MarkerPayload> markers) => PostIngest("/api/ingest/markers", new { wipeId, savedAt = DateTime.UtcNow, markers }, "map markers");
