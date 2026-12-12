@@ -1,30 +1,3 @@
-export interface PagedResult<T> {
-  items: T[]
-  page: number
-  pageSize: number
-  totalCount: number
-  totalPages: number
-}
-
-export interface PlayerListItem {
-  id: string
-  steamId: string
-  displayName: string
-  firstSeen: string
-  lastSeen: string
-}
-
-export interface PlayerEvent {
-  id: string
-  type: string
-  occurredAt: string
-  data: unknown
-}
-
-export interface PlayerDetails extends PlayerListItem {
-  recentEvents: PlayerEvent[]
-}
-
 export interface InventoryItem {
   itemShortname: string
   amount: number
@@ -39,13 +12,6 @@ export interface InventoryItem {
 export interface Inventory {
   capturedAt: string
   items: InventoryItem[]
-}
-
-export interface StatsOverview {
-  totalPlayers: number
-  activePlayersLast24h: number
-  totalEvents: number
-  eventsToday: number
 }
 
 export interface SteamLoginResponse {

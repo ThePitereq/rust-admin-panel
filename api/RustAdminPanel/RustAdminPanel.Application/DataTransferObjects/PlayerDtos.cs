@@ -1,34 +1,4 @@
-using System.Text.Json;
-
 namespace RustAdminPanel.Application.DataTransferObjects;
-
-public class PlayerListItemDto
-{
-    public Guid Id { get; set; }
-    public string SteamId { get; set; } = string.Empty;
-    public string DisplayName { get; set; } = string.Empty;
-    public DateTime FirstSeen { get; set; }
-    public DateTime LastSeen { get; set; }
-}
-
-public class PlayerDetailsDto
-{
-    public Guid Id { get; set; }
-    public string SteamId { get; set; } = string.Empty;
-    public string DisplayName { get; set; } = string.Empty;
-    public DateTime FirstSeen { get; set; }
-    public DateTime LastSeen { get; set; }
-    public List<PlayerEventDto> RecentEvents { get; set; } = new();
-}
-
-public class PlayerEventDto
-{
-    public Guid Id { get; set; }
-    public long WipeId { get; set; }
-    public string Type { get; set; } = string.Empty;
-    public DateTime OccurredAt { get; set; }
-    public JsonElement Data { get; set; }
-}
 
 public class InventoryDto
 {

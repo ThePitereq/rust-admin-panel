@@ -35,97 +35,13 @@ public class PlayerServiceTests(PostgresFixture fixture)
     }
 
     [Fact]
-    public async Task GetPlayers_ReturnsPagedResult_OrderedByLastSeenDescending()
-    {
-        Player[] players = Enumerable.Range(1, 25).Select(i => NewPlayer(SteamId + i, $"Player{i:00}", baseTime.AddMinutes(i))).ToArray();
-        await using AppDbContext db = await ArrangeAsync(players);
-        PagedResult<PlayerListItemDto> page2 = await new PlayerService(db).GetPlayersAsync(null, page: 2, pageSize: 10, CancellationToken.None);
-        page2.TotalCount.Should().Be(25);
-        page2.TotalPages.Should().Be(3);
-        page2.Page.Should().Be(2);
-        page2.Items.Should().HaveCount(10);
-        page2.Items.First().DisplayName.Should().Be("Player15");
-        page2.Items.Last().DisplayName.Should().Be("Player06");
-    }
-
-    [Fact]
-    public async Task GetPlayers_PageSizeAbove100_IsClampedTo100()
-    {
-        await using AppDbContext db = await ArrangeAsync(NewPlayer(SteamId, "ThePitereq", baseTime));
-        PagedResult<PlayerListItemDto> result = await new PlayerService(db).GetPlayersAsync(null, 1, 1000, CancellationToken.None);
-        result.PageSize.Should().Be(100);
-    }
-
-    [Fact]
-    public async Task GetPlayers_InvalidPage_FallsBackToFirstPage()
-    {
-        await using AppDbContext db = await ArrangeAsync(NewPlayer(SteamId, "ThePitereq", baseTime));
-        PagedResult<PlayerListItemDto> result = await new PlayerService(db).GetPlayersAsync(null, -5, 20, CancellationToken.None);
-        result.Page.Should().Be(1);
-        result.Items.Should().HaveCount(1);
-    }
-
-    [Fact]
-    public async Task GetPlayers_SearchByName_IsCaseInsensitiveAndMatchesFragments()
-    {
-        await using AppDbContext db = await ArrangeAsync(NewPlayer(SteamId + 1, "Robert_23", baseTime), NewPlayer(SteamId + 2, "Robert_643", baseTime.AddMinutes(1)), NewPlayer(SteamId + 3, "ThePitereq", baseTime.AddMinutes(2)));
-        PagedResult<PlayerListItemDto> result = await new PlayerService(db).GetPlayersAsync("ROBERT", 1, 20, CancellationToken.None);
-        result.Items.Select(p => p.DisplayName).Should().BeEquivalentTo("Robert_23", "Robert_643");
-        result.TotalCount.Should().Be(2);
-    }
-
-    [Fact]
-    public async Task GetPlayers_SearchBySteamId_FindsThatPlayer_AndReturnsSteamIdAsString()
-    {
-        await using AppDbContext db = await ArrangeAsync(NewPlayer(SteamId, "Kuba", baseTime), NewPlayer(SteamId + 1, "ThePitereq", baseTime));
-        string steamString = (SteamId + 1).ToString();
-        PagedResult<PlayerListItemDto> result = await new PlayerService(db).GetPlayersAsync(steamString, 1, 20, CancellationToken.None);
-        result.Items.Should().ContainSingle();
-        result.Items[0].DisplayName.Should().Be("ThePitereq");
-        result.Items[0].SteamId.Should().Be(steamString);
-    }
-
-    [Fact]
-    public async Task GetPlayer_UnknownId_ReturnsNull()
-    {
-        await using AppDbContext db = await ArrangeAsync();
-        (await new PlayerService(db).GetPlayerAsync(Guid.NewGuid(), CancellationToken.None)).Should().BeNull();
-    }
-
-    [Fact]
-    public async Task GetPlayer_ReturnsLast50Events_NewestFirst_WithJsonData()
+    public async Task GetCurrentInventory_ReturnsNewestSnapshot_WithItemsOrderedBySlot()
     {
         Player player = NewPlayer(SteamId, "ThePitereq", baseTime);
         await using AppDbContext db = await ArrangeAsync(player);
-        for (int i = 0; i < 67; i++)
-        {
-            db.PlayerEvents.Add(new PlayerEvent
-            {
-                WipeId = 0,
-                Id = Guid.CreateVersion7(),
-                PlayerId = player.Id,
-                Type = PlayerEventType.Kill,
-                Data = $$"""{"n":{{i}}}""",
-                OccurredAt = baseTime.AddMinutes(i)
-            });
-        }
-        await db.SaveChangesAsync();
-        PlayerDetailsDto? details = await new PlayerService(db).GetPlayerAsync(player.Id, CancellationToken.None);
-        details.Should().NotBeNull();
-        details!.SteamId.Should().Be(SteamId.ToString());
-        details.RecentEvents.Should().HaveCount(50);
-        details.RecentEvents.First().Data.GetProperty("n").GetInt32().Should().Be(66);
-        details.RecentEvents.Last().Data.GetProperty("n").GetInt32().Should().Be(17);
-        details.RecentEvents.First().Type.Should().Be("Kill");
-    }
-
-    [Fact]
-    public async Task GetLatestInventory_ReturnsNewestSnapshot_WithItemsOrderedBySlot()
-    {
-        Player player = NewPlayer(SteamId, "ThePitereq", baseTime);
-        await using AppDbContext db = await ArrangeAsync(player);
+        db.Wipes.Add(new Wipe { WipeId = 0, StartedAt = baseTime });
         db.InventorySnapshots.Add(new InventorySnapshot {
-            Id = Guid.CreateVersion7(), PlayerId = player.Id, CapturedAt = baseTime.AddHours(-2),
+            Id = Guid.CreateVersion7(), PlayerId = player.Id, CapturedAt = baseTime.AddHours(-2), WipeId = 0,
             Items = [ new InventoryItem { Id = Guid.CreateVersion7(), ItemShortname = "stone", Amount = 5, Slot = 0 } ]
         });
         db.InventorySnapshots.Add(new InventorySnapshot {
@@ -136,17 +52,37 @@ public class PlayerServiceTests(PostgresFixture fixture)
             ]
         });
         await db.SaveChangesAsync();
-        InventoryDto? inventory = await new PlayerService(db).GetLatestInventoryAsync(player.Id, CancellationToken.None);
+        InventoryDto? inventory = await new PlayerService(db).GetCurrentInventoryAsync(SteamId, CancellationToken.None);
         inventory.Should().NotBeNull();
         inventory!.CapturedAt.Should().Be(baseTime);
         inventory.Items.Select(i => i.ItemShortname).Should().Equal("rifle.ak", "ammo.rifle");
     }
 
     [Fact]
-    public async Task GetLatestInventory_PlayerWithoutSnapshots_ReturnsNull()
+    public async Task GetCurrentInventory_PlayerWithoutSnapshots_ReturnsNull()
     {
         Player player = NewPlayer(SteamId, "ThePitereq", baseTime);
         await using AppDbContext db = await ArrangeAsync(player);
-        (await new PlayerService(db).GetLatestInventoryAsync(player.Id, CancellationToken.None)).Should().BeNull();
+        (await new PlayerService(db).GetCurrentInventoryAsync(SteamId, CancellationToken.None)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task GetServerPlayers_GivesLastOnlineToSleepersOnly_FreshestFirst()
+    {
+        Player online = NewPlayer(SteamId, "Online", baseTime), old = NewPlayer(SteamId + 1, "Old", baseTime), fresh = NewPlayer(SteamId + 2, "Fresh", baseTime);
+        await using AppDbContext db = await ArrangeAsync(online, old, fresh);
+        db.Wipes.Add(new Wipe { WipeId = 1, StartedAt = baseTime });
+        foreach ((Player player, MarkerType type, int hour) in new[] { (online, MarkerType.Player, -1), (old, MarkerType.Sleeper, -5), (fresh, MarkerType.Sleeper, -2) })
+        {
+            db.MapMarkers.Add(new MapMarker { Type = type, Key = player.SteamId.ToString(), WipeId = 1, Label = player.DisplayName });
+            db.PlayerEvents.Add(new PlayerEvent { Id = Guid.CreateVersion7(), PlayerId = player.Id, Type = PlayerEventType.Disconnected, OccurredAt = baseTime.AddHours(hour) });
+        }
+        await db.SaveChangesAsync();
+        PlayerService sut = new(db);
+        ServerPlayersDto admin = await sut.GetServerPlayersAsync(true, CancellationToken.None);
+        admin.Online.Single().LastOnline.Should().BeNull();
+        admin.Sleepers!.Select(p => p.Name).Should().Equal("Fresh", "Old");
+        admin.Sleepers![0].LastOnline.Should().Be(baseTime.AddHours(-2));
+        (await sut.GetServerPlayersAsync(false, CancellationToken.None)).Sleepers.Should().BeNull();
     }
 }

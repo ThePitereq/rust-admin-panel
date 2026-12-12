@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import type { CSSProperties } from 'react'
 import { LootList } from './LootList'
 import { columnLabel, gridInfo, imageExtent, toFraction } from './mapTypes'
@@ -26,8 +27,7 @@ function MarkerPin({ marker }: { marker: MapMarker }) {
   const path = square ? SQUARE_HEAD : ROUND_HEAD
   const clipId = `pin-avatar-${marker.id.replace(/[^\w-]/g, '-')}`
   const ink = marker.outline ? color : 'var(--color-rust-900)'
-  const iconIsImage = /^(https?:\/\/|\/)/.test(marker.icon ?? '')
-  const iconSrc = marker.icon?.startsWith('http') ? `/api/assets/icon?url=${encodeURIComponent(marker.icon)}` : marker.icon
+  const iconIsImage = marker.icon?.startsWith('/')
 
   let center
   if (iconIsImage) {
@@ -39,7 +39,7 @@ function MarkerPin({ marker }: { marker: MapMarker }) {
           ) : (
             <circle cx="14" cy="14" r="9.5" fill={marker.centerColor} />
           ))}
-        <image href={iconSrc} x="6" y="6" width="16" height="16" preserveAspectRatio="xMidYMid meet" />
+        <image href={marker.icon} x="6" y="6" width="16" height="16" preserveAspectRatio="xMidYMid meet" />
       </>
     )
   } else if (marker.icon) {
@@ -195,7 +195,7 @@ export function MarkerLayer({ markers, mapSize, selectedId, onSelect, inventoryA
   )
 }
 
-export function GridLayer({ mapSize }: { mapSize: number }) {
+export const GridLayer = memo(function GridLayer({ mapSize }: { mapSize: number }) {
   const { cells, cellSize } = gridInfo(mapSize)
   const lines = Array.from({ length: cells + 1 }, (_, i) => i)
   const extent = imageExtent(mapSize)
@@ -233,4 +233,4 @@ export function GridLayer({ mapSize }: { mapSize: number }) {
       )}
     </svg>
   )
-}
+})

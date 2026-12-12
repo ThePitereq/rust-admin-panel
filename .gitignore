@@ -19,9 +19,11 @@ coverage/
 .env.*
 !.env.example
 
-# Created on start by web/scripts/legal-texts.mjs, edited by whoever runs the panel
+# Local configurations
 web/public/terms.txt
 web/public/privacy.txt
+web/public/config.json
+web/public/logo.png
 
 # Downloaded web assets
 api/RustAdminPanel/RustAdminPanel.Api/data/

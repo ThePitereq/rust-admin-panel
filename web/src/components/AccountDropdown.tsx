@@ -4,7 +4,7 @@ import { useAccount } from '../api/queries'
 import { useAuth } from '../auth/useAuth'
 import { DEFAULT_AVATAR } from './map/MapLayers'
 
-export function AccountDropdown({ onClose }: { onClose: () => void }) {
+export function AccountDropdown({ onClose, onDelete }: { onClose: () => void; onDelete: () => void }) {
   const { data, isError } = useAccount(true)
   const { logout } = useAuth()
   const queryClient = useQueryClient()
@@ -25,7 +25,7 @@ export function AccountDropdown({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <div ref={panel} className="absolute top-full right-0 z-50 w-72 border-2 border-rust-red bg-rust-black/85 p-4 shadow-xl backdrop-blur-sm">
+    <div ref={panel} className="absolute top-full right-0 z-50 mt-2.5 w-72 border-2 border-rust-red bg-rust-black/85 p-4 shadow-xl backdrop-blur-sm">
         {isError && <p className="mb-4 text-red-400">Can't load account details.</p>}
         {!data && !isError && <p className="mb-4 text-rust-muted">Loading...</p>}
         {data && (
@@ -48,6 +48,9 @@ export function AccountDropdown({ onClose }: { onClose: () => void }) {
           className="heading w-full cursor-pointer bg-rust-red py-1.5 text-xl text-white hover:brightness-110"
         >
           Log out
+        </button>
+        <button type="button" onClick={onDelete} className="mt-3 w-full cursor-pointer text-sm text-rust-muted hover:text-rust-red">
+          Delete account
         </button>
     </div>
   )

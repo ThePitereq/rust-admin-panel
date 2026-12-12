@@ -14,7 +14,6 @@ public static class DependencyInjection
         services.AddDbContext<AppDbContext>(o => o.UseNpgsql(config.GetConnectionString("Default")));
         services.AddScoped<IIngestService, IngestService>();
         services.AddScoped<IPlayerService, PlayerService>();
-        services.AddScoped<IStatsService, StatsService>();
         services.AddScoped<IAccountService, AccountService>();
         services.AddScoped<IMapService, MapService>();
         services.AddScoped<IMarkerService, MarkerService>();

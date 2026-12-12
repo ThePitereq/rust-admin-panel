@@ -10,9 +10,15 @@ using RustAdminPanel.Api.Controllers;
 using RustAdminPanel.Infrastructure;
 using RustAdminPanel.Infrastructure.Persistence;
 using Serilog;
+using Serilog.Events;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
-builder.Host.UseSerilog((context, loggerConfig) => loggerConfig.ReadFrom.Configuration(context.Configuration).WriteTo.Console());
+builder.Host.UseSerilog((context, loggerConfig) => loggerConfig
+    .MinimumLevel.Override("Microsoft.AspNetCore", LogEventLevel.Warning)
+    .MinimumLevel.Override("Microsoft.EntityFrameworkCore.Database.Command", LogEventLevel.Warning)
+    .MinimumLevel.Override("System.Net.Http.HttpClient", LogEventLevel.Warning)
+    .ReadFrom.Configuration(context.Configuration)
+    .WriteTo.Console());
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddControllers();
 builder.Services.AddScoped<ApiKeyAuthFilter>();
@@ -50,7 +56,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
          o.Events.OnRemoteFailure = context =>
          {
              string frontend = builder.Configuration["Frontend:BaseUrl"]!.TrimEnd('/');
-             context.Response.Redirect($"{frontend}/login?error=steam");
+             context.Response.Redirect($"{frontend}/?error=steam");
              context.HandleResponse();
              return Task.CompletedTask;
          };
@@ -58,7 +64,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 builder.Services.AddAuthorization();
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
-    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
     options.ForwardLimit = null;
     options.KnownIPNetworks.Clear();
     options.KnownProxies.Clear();
@@ -68,11 +74,13 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(httpContext => httpContext.Request.Path.StartsWithSegments("/api/map") || httpContext.Request.Path.StartsWithSegments("/api/chat") ? RateLimitPartition.GetFixedWindowLimiter(httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions { PermitLimit = 300, Window = TimeSpan.FromSeconds(10), QueueLimit = 0 }) : RateLimitPartition.GetNoLimiter(string.Empty));
     options.AddPolicy("chat", httpContext => RateLimitPartition.GetFixedWindowLimiter(
         httpContext.User.FindFirst("sub")?.Value ?? httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromSeconds(10), QueueLimit = 0 }));
     options.AddPolicy("login", httpContext => RateLimitPartition.GetFixedWindowLimiter(httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
 });
+builder.Services.AddOutputCache(options => options.AddPolicy("live", policy => policy.Expire(TimeSpan.FromSeconds(2))));
 builder.Services.AddHealthChecks();
 builder.Services.AddOpenApi();
 WebApplication app = builder.Build();
@@ -84,10 +92,17 @@ if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
 app.UseForwardedHeaders();
 if (app.Environment.IsDevelopment())
     app.MapOpenApi();
-app.UseSerilogRequestLogging();
+app.UseSerilogRequestLogging(options => options.GetLevel = (context, _, error) =>
+{
+    if (error is not null || context.Response.StatusCode >= 500) return LogEventLevel.Error;
+    PathString path = context.Request.Path;
+    bool routine = context.Response.StatusCode < 400 && (path.StartsWithSegments("/api/ingest") || path.StartsWithSegments("/api/health") || (HttpMethods.IsGet(context.Request.Method) && (path.StartsWithSegments("/api/map") || path.StartsWithSegments("/api/chat") || path.StartsWithSegments("/api/assets"))));
+    return routine ? LogEventLevel.Verbose : LogEventLevel.Information;
+});
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
+app.UseOutputCache();
 app.MapControllers();
 app.MapHealthChecks("/api/health");
 app.Run();

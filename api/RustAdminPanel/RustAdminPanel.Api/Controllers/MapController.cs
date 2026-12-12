@@ -2,6 +2,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.OutputCaching;
 using RustAdminPanel.Application.DataTransferObjects;
 using RustAdminPanel.Application.Interfaces;
 using RustAdminPanel.Domain.Enums;
@@ -14,6 +15,7 @@ public class MapController(IMapService maps, IMarkerService markers, IPlayerServ
 {
     [HttpGet]
     [AllowAnonymous]
+    [OutputCache(PolicyName = "live")]
     public async Task<ActionResult<MapInfoDto>> Get(CancellationToken ct)
     {
         MapInfoDto? map = await maps.GetCurrentAsync(ct);
@@ -22,10 +24,12 @@ public class MapController(IMapService maps, IMarkerService markers, IPlayerServ
 
     [HttpGet("markers")]
     [AllowAnonymous]
+    [OutputCache(PolicyName = "live")]
     public async Task<ActionResult<List<MarkerDto>>> Markers([FromQuery] bool adminMode = true, CancellationToken ct = default) => Ok(await markers.GetVisibleAsync(adminMode && User.IsInRole(nameof(AccountRole.Admin)), ViewerSteamId(), ct));
 
     [HttpGet("players")]
     [AllowAnonymous]
+    [OutputCache(PolicyName = "live")]
     public async Task<ActionResult<ServerPlayersDto>> Players([FromQuery] bool adminMode = true, CancellationToken ct = default) => Ok(await players.GetServerPlayersAsync(adminMode && User.IsInRole(nameof(AccountRole.Admin)), ct));
 
     [HttpGet("players/{steamId:long}/inventory")]

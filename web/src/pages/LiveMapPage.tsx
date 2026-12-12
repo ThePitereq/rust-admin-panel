@@ -2,15 +2,16 @@ import { useState } from 'react'
 import { useAccount, useMapInfo, useMapMarkers } from '../api/queries'
 import { useAuth } from '../auth/useAuth'
 import { CollapsiblePanel } from '../components/map/CollapsiblePanel'
+import { CursorReadout } from '../components/map/CursorReadout'
 import { GameChat } from '../components/map/GameChat'
 import { InventoryModal } from '../components/map/InventoryModal'
 import { GridLayer, MarkerLayer } from '../components/map/MapLayers'
-import { gridCell } from '../components/map/mapTypes'
-import type { MapMarker, WorldPoint } from '../components/map/mapTypes'
+import type { MapMarker } from '../components/map/mapTypes'
 import { MapViewport } from '../components/map/MapViewport'
 import { PlayerList } from '../components/map/PlayerList'
 import { toMapMarker } from '../components/map/markerStyles'
 import { mockMapSize } from '../components/map/mockMapData'
+import { setCursor } from '../hooks/cursorStore'
 import { useAdminMode } from '../hooks/useAdminMode'
 
 const FALLBACK_MAP = '/procedural_template.jpg'
@@ -35,7 +36,6 @@ function isVisible(marker: MapMarker, layers: Record<Layer, boolean>) {
 
 export function LiveMapPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [cursor, setCursor] = useState<WorldPoint | null>(null)
   const [layers, setLayers] = useState<Record<Layer, boolean>>({
     monuments: true,
     players: true,
@@ -62,7 +62,6 @@ export function LiveMapPage() {
     return () => setInventoryOf({ steamId, name: label })
   }
   const markers = (markerData ?? []).map(toMapMarker).filter((m) => isVisible(m, layers))
-  const cell = cursor ? gridCell(cursor, mapSize) : null
 
   return (
     <div className="absolute inset-0">
@@ -111,7 +110,7 @@ export function LiveMapPage() {
           <dd className="text-right tabular-nums">{map?.status?.fps || '—'}</dd>
           <dt className="text-rust-muted">Cursor</dt>
           <dd className="text-right tabular-nums">
-            {cell && cursor ? `${cell} (${Math.round(cursor.x)}, ${Math.round(cursor.z)})` : '—'}
+            <CursorReadout mapSize={mapSize} />
           </dd>
         </dl>
       </CollapsiblePanel>

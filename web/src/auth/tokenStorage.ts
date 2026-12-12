@@ -3,6 +3,10 @@ const EXPIRES_KEY = 'rap.expiresAt'
 const ROLE_KEY = 'rap.role'
 
 export const tokenStorage = {
+  has(): boolean {
+    return localStorage.getItem(TOKEN_KEY) !== null
+  },
+
   get(): string | null {
     const token = localStorage.getItem(TOKEN_KEY)
     const expiresAt = localStorage.getItem(EXPIRES_KEY)

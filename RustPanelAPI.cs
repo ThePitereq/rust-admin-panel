@@ -94,6 +94,8 @@ namespace Oxide.Plugins
                 SendStatus();
                 SendSleeperMarkers();
                 SendMonumentMarkers();
+                if (unwantedMonuments.Count > 0)
+                    PostIngest("/api/ingest/markers/remove", new { markers = unwantedMonuments.Take(500) }, "unwanted marker removal");
             }, this, RequestMethod.GET, headers, 10f);
         }
 
@@ -232,17 +234,24 @@ namespace Oxide.Plugins
         }
 
         private readonly List<MonumentLoot> monuments = new();
+        private readonly List<object> unwantedMonuments = new();
         private readonly Dictionary<ulong, (MonumentLoot monument, string loot)> trackedContainers = new();
 
         private void SetupMonuments()
         {
             monuments.Clear();
+            unwantedMonuments.Clear();
             trackedContainers.Clear();
             foreach (var landmark in TerrainMeta.Path.Landmarks)
             {
                 string name = GetMonumentName(landmark);
-                if (string.IsNullOrWhiteSpace(name) || blacklistedMarkers.Contains(name)) continue;
+                if (string.IsNullOrWhiteSpace(name)) continue;
                 Vector3 position = landmark.transform.position;
+                if (blacklistedMarkers.Contains(name))
+                {
+                    unwantedMonuments.Add(new { type = "Monument", key = $"{Mathf.RoundToInt(position.x)}_{Mathf.RoundToInt(position.z)}" });
+                    continue;
+                }
                 monuments.Add(new MonumentLoot
                 {
                     landmark = landmark,
@@ -531,7 +540,7 @@ namespace Oxide.Plugins
                 foreach (WebChatMessage message in chat.messages)
                 {
                     string name = Regex.Replace(message.name, "[<>]", string.Empty);
-                    ConsoleNetwork.BroadcastToAllClients("chat.add", 0, message.steamId, $"<color=#aaee32>[WEB]</color> <color=#787878>{message.name}</color> » {message.text}");
+                    ConsoleNetwork.BroadcastToAllClients("chat.add", 0, message.steamId, $"<color=#aaee32>[WEB]</color> <color=#787878>{name}</color> » {message.text}");
                     Puts($"[WEB CHAT] {name}: {message.text}");
                 }
             }, this, RequestMethod.GET, headers, 10f);

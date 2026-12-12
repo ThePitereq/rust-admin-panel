@@ -2,6 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.OutputCaching;
 using Microsoft.AspNetCore.RateLimiting;
 using RustAdminPanel.Application.DataTransferObjects;
 using RustAdminPanel.Application.Interfaces;
@@ -15,6 +16,7 @@ public class ChatController(IChatService chat) : ControllerBase
 {
     [HttpGet]
     [AllowAnonymous]
+    [OutputCache(PolicyName = "live")]
     public async Task<ActionResult<List<ChatEntryDto>>> Get(CancellationToken ct) => Ok(await chat.GetRecentAsync(ct));
 
     [HttpPost]

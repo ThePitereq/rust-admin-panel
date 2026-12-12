@@ -21,7 +21,7 @@ public static class AssetPolicies
     {
         [AssetKind.Map] = new(["files.facepunch.com"], 40 * 1024 * 1024, Images, Year), //Map preview
         [AssetKind.Avatar] = new([".steamstatic.com"], 2 * 1024 * 1024, Images, Day), //User avatars
-        [AssetKind.Item] = new(["cdn.carbonmod.gg"], 40 * 1024 * 1024, Images, Month), //Vanilla item icons
+        [AssetKind.Item] = new(["cdn.carbonmod.gg"], 4 * 1024 * 1024, Images, Month), //Vanilla item icons
         [AssetKind.ItemSkin] = new([".steamusercontent.com", ".akamaihd.net"], 10 * 1024 * 1024, Images, Month), //Skinned item icons
     };
 

@@ -1,6 +1,7 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
-import { api } from '../api/client'
+import { useQueryClient } from '@tanstack/react-query'
+import { api, SESSION_EXPIRED_EVENT } from '../api/client'
 import type { SteamLoginResponse } from '../api/types'
 import { tokenStorage } from './tokenStorage'
 import { AuthContext } from './useAuth'
@@ -21,6 +22,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setToken(null)
     setRole(null)
   }, [])
+
+  const queryClient = useQueryClient()
+  useEffect(() => {
+    const onExpired = () => {
+      logout()
+      queryClient.clear()
+    }
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired)
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired)
+  }, [logout, queryClient])
 
   const value = useMemo(
       () => ({ isAuthenticated: token !== null, role, loginWithSteamCode, logout }),

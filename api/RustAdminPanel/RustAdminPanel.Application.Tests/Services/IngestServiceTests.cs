@@ -139,4 +139,24 @@ public class IngestServiceTests(PostgresFixture fixture)
         snapshot.Items.Should().Contain(i => i.ItemShortname == "rifle.ak" && i.ItemSkin == 12345 && i.Slot == 0);
         snapshot.Items.Should().Contain(i => i.ItemShortname == "ammo.rifle" && i.Amount == 120);
     }
+
+    [Fact]
+    public async Task IngestInventory_KeepsOnlyTheNewestSnapshotPerWipe()
+    {
+        TestDatabase testDb = await fixture.CreateDatabaseAsync();
+        async Task Send(long wipeId, DateTime at, string item)
+        {
+            await using AppDbContext db = testDb.CreateContext();
+            await new IngestService(db).IngestInventoryAsync(new() { WipeId = wipeId, SteamId = SteamId, DisplayName = "ThePitereq", CapturedAt = at, Items = [ new() { ItemShortname = item, Amount = 1, Slot = 0 } ] }, CancellationToken.None);
+        }
+        await Send(1, Utc(10), "stone");
+        await Send(1, Utc(12), "wood");
+        await Send(1, Utc(11), "cloth");
+        await Send(2, Utc(13), "scrap");
+
+        await using AppDbContext verify = testDb.CreateContext();
+        List<InventorySnapshot> snapshots = await verify.InventorySnapshots.Include(s => s.Items).OrderBy(s => s.WipeId).ToListAsync();
+        snapshots.Select(s => s.Items.Single().ItemShortname).Should().Equal("wood", "scrap");
+        (await verify.InventoryItems.CountAsync()).Should().Be(2);
+    }
 }

@@ -14,7 +14,7 @@ const looks: Record<MarkerType, Look> = {
   MonumentMutation: { kind: 'point', icon: 'M', color: '#6f8f3a', outline: true },
   RaidableBase: { kind: 'point', icon: 'R', color: '#3a7bd5', shape: 'square' },
   Monument: { kind: 'monument' },
-  Cupboard: { kind: 'cupboard', icon: 'https://cdn.carbonmod.gg/items/cupboard.tool.png', color: '#70706e', centerColor: '#70706e' },
+  Cupboard: { kind: 'cupboard', icon: '/api/assets/icon?shortname=cupboard.tool', color: '#70706e', centerColor: '#70706e' },
 }
 
 export function toMapMarker(dto: MarkerDto): MapMarker {

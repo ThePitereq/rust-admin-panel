@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Authorization;
+﻿using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Net.Http.Headers;
 using RustAdminPanel.Application.Assets;
@@ -10,8 +11,9 @@ namespace RustAdminPanel.Api.Controllers;
 [ApiController]
 [Route("api/assets")]
 [AllowAnonymous]
-public class AssetsController(IAssetService assets) : ControllerBase
+public partial class AssetsController(IAssetService assets) : ControllerBase
 {
+    private const string ItemIconUrl = "https://cdn.carbonmod.gg/items/{0}.png";
     private const int ImmutableAfterSeconds = 365 * 24 * 3600;
 
     [HttpGet("{kind}/{key}")]
@@ -23,7 +25,10 @@ public class AssetsController(IAssetService assets) : ControllerBase
     }
 
     [HttpGet("icon")]
-    public async Task<IActionResult> Icon([FromQuery] string url) => Serve(await assets.GetOrDownloadAsync(AssetKind.Item, url));
+    public async Task<IActionResult> Icon([FromQuery] string shortname) => Serve(ShortnamePattern().IsMatch(shortname) ? await assets.GetOrDownloadAsync(AssetKind.Item, string.Format(ItemIconUrl, shortname)) : null);
+
+    [GeneratedRegex(@"^[a-z0-9][a-z0-9._-]{0,63}$")]
+    private static partial Regex ShortnamePattern();
 
     private IActionResult Serve(AssetFileInfo? file)
     {

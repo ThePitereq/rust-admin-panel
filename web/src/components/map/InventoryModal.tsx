@@ -15,7 +15,7 @@ const WEAR_SLOTS = 7
 
 const isBackpack = (item: Item) => item.itemShortname.includes('backpack')
 
-const iconUrl = (shortname: string) => `/api/assets/icon?url=${encodeURIComponent(`https://cdn.carbonmod.gg/items/${shortname}.png`)}`
+const iconUrl = (shortname: string) => `/api/assets/icon?shortname=${encodeURIComponent(shortname)}`
 
 function formatAmount(amount: number) {
   if (amount >= 999_995) return `${+(amount / 1_000_000).toFixed(2)}m`
