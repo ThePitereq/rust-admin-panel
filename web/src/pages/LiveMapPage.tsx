@@ -13,9 +13,12 @@ import { toMapMarker } from '../components/map/markerStyles'
 import { mockMapSize } from '../components/map/mockMapData'
 import { setCursor } from '../hooks/cursorStore'
 import { useAdminMode } from '../hooks/useAdminMode'
+import { useMediaQuery } from '../hooks/useMediaQuery'
 import { useStoredToggles } from '../hooks/useStoredToggles'
 
 const FALLBACK_MAP = '/procedural_template.jpg'
+
+type Panel = 'settings' | 'players' | 'chat'
 
 type Layer = 'monuments' | 'players' | 'sleepers' | 'cupboards' | 'plugins' | 'grid'
 
@@ -46,6 +49,15 @@ export function LiveMapPage() {
     grid: true,
   })
 
+  const isMobile = useMediaQuery('(max-width: 767px)')
+  const [mobilePanel, setMobilePanel] = useState<Panel | null>(null)
+  const [desktopPanels, setDesktopPanels] = useState<Record<Panel, boolean>>({ settings: true, players: true, chat: true })
+  const isOpen = (panel: Panel) => (isMobile ? mobilePanel === panel : desktopPanels[panel])
+  const toggle = (panel: Panel) =>
+    isMobile
+      ? setMobilePanel((current) => (current === panel ? null : panel))
+      : setDesktopPanels((current) => ({ ...current, [panel]: !current[panel] }))
+
   const { data: map } = useMapInfo()
   const mapUrl = map?.imageUrl ?? ''
   const mapSize = map?.mapSize ?? mockMapSize
@@ -73,14 +85,16 @@ export function LiveMapPage() {
         <MarkerLayer markers={markers} mapSize={mapSize} selectedId={selectedId} onSelect={setSelectedId} inventoryAction={inventoryAction} />
       </MapViewport>
 
-      <h1 className="heading pointer-events-none absolute top-5 left-8 z-10 text-5xl text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)] sm:text-6xl">
+      <h1 className="heading pointer-events-none absolute top-5 left-8 z-10 hidden text-6xl text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)] md:block">
         Live Map
       </h1>
 
-      <div className="pointer-events-none absolute top-16 right-8 bottom-6 z-10 flex w-72 flex-col items-end gap-4">
+      <div className="pointer-events-none absolute top-3 right-3 bottom-16 z-10 flex w-72 flex-col items-end gap-3 md:top-16 md:right-8 md:bottom-6 md:gap-4">
       <CollapsiblePanel
         title="Map Settings"
         side="right"
+        open={isOpen('settings')}
+        onToggle={() => toggle('settings')}
         className="relative! w-72 shrink-0 items-end"
         bodyClassName="w-72 p-4"
       >
@@ -109,19 +123,26 @@ export function LiveMapPage() {
           <dd className="text-right tabular-nums">{map?.status?.sleeperCount ?? '—'}</dd>
           <dt className="text-rust-muted">Server FPS</dt>
           <dd className="text-right tabular-nums">{map?.status?.fps || '—'}</dd>
-          <dt className="text-rust-muted">Cursor</dt>
-          <dd className="text-right tabular-nums">
+          <dt className="text-rust-muted max-md:hidden">Cursor</dt>
+          <dd className="text-right tabular-nums max-md:hidden">
             <CursorReadout mapSize={mapSize} />
           </dd>
         </dl>
       </CollapsiblePanel>
 
-      <CollapsiblePanel title="Players" side="right" className="relative! min-h-0 w-72 items-end" bodyClassName="flex w-72 flex-col p-4 text-sm">
+      <CollapsiblePanel title="Players" side="right" open={isOpen('players')} onToggle={() => toggle('players')} className="relative! min-h-0 w-72 items-end" bodyClassName="flex w-72 flex-col p-4 text-sm">
         <PlayerList adminMode={adminMode} />
       </CollapsiblePanel>
       </div>
 
-      <CollapsiblePanel title="Game Chat" side="left" className="bottom-6 left-8 max-h-[50vh] w-96 max-w-[calc(100%-4rem)]" bodyClassName="flex flex-col">
+      <CollapsiblePanel
+        title="Game Chat"
+        side="left"
+        open={isOpen('chat')}
+        onToggle={() => toggle('chat')}
+        className={`bottom-3 left-3 z-30! max-h-[60%] md:right-auto md:bottom-6 md:left-8 md:max-h-[50vh] md:w-96 md:max-w-[calc(100%-4rem)] ${isOpen('chat') ? 'right-3' : ''}`}
+        bodyClassName="flex flex-col"
+      >
         <GameChat />
       </CollapsiblePanel>
 

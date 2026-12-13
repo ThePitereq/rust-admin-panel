@@ -185,7 +185,7 @@ export function MapViewport({ imageUrl, fallbackUrl, mapSize, onCursorMove, onBa
         </div>
       )}
 
-      <div data-map-ui className="absolute right-4 bottom-4 z-20 flex flex-col bg-rust-black/80 shadow-lg">
+      <div data-map-ui className="absolute right-4 bottom-4 z-20 flex flex-col max-md:hidden bg-rust-black/80 shadow-lg">
         {[
           { label: '+', title: 'Zoom in', action: () => zoomAt(1.5, size.width / 2, size.height / 2) },
           { label: '−', title: 'Zoom out', action: () => zoomAt(1 / 1.5, size.width / 2, size.height / 2) },

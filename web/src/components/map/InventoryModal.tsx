@@ -35,7 +35,7 @@ function Slot({ item, selected = false }: { item?: Item; selected?: boolean }) {
   const show = (el: HTMLElement) => {
     const r = el.getBoundingClientRect()
     const panel = el.closest('[role="dialog"]')?.getBoundingClientRect().width ?? window.innerWidth
-    setTip({ x: r.left + r.width / 2, y: r.top, maxWidth: panel * 0.35, shown: true })
+    setTip({ x: r.left + r.width / 2, y: r.top, maxWidth: Math.max(panel * 0.35, 200), shown: true })
   }
   return (
     <div
@@ -70,7 +70,7 @@ function Slot({ item, selected = false }: { item?: Item; selected?: boolean }) {
           document.body,
         )}
       {item && item.amount > 1 && (
-        <span className="absolute right-1 bottom-0.5 text-base font-bold text-rust-muted [text-shadow:0_1px_2px_black]">
+        <span className="absolute right-0.5 bottom-0 text-[10px] font-bold text-rust-muted sm:right-1 sm:bottom-0.5 sm:text-base [text-shadow:0_1px_2px_black]">
           x{formatAmount(item.amount)}
         </span>
       )}
@@ -81,7 +81,7 @@ function Slot({ item, selected = false }: { item?: Item; selected?: boolean }) {
 const grid = (columns: number) => ({ gridTemplateColumns: `repeat(${columns}, var(--slot))` })
 
 function Label({ children }: { children: string }) {
-  return <h3 className="heading mb-1.5 text-3xl leading-none text-rust-text">{children}</h3>
+  return <h3 className="heading mb-1.5 text-2xl leading-none text-rust-text lg:text-3xl">{children}</h3>
 }
 
 function Contents({ items }: { items: Item[] }) {
@@ -93,8 +93,8 @@ function Contents({ items }: { items: Item[] }) {
 
   return (
     <div>
-      <div className="flex items-stretch gap-10">
-        <div className="flex flex-col justify-between gap-6 [--slot:2.8rem]">
+      <div className="flex flex-col-reverse gap-6 lg:flex-row lg:items-stretch lg:gap-10">
+        <div className="flex flex-col justify-between gap-6 [--slot:min(2.8rem,calc((100vw_-_6rem)/7))] lg:[--slot:2.8rem]">
           <div>
             <Label>Backpack content</Label>
             <div className="grid gap-1.5" style={grid(4)}>
@@ -121,7 +121,7 @@ function Contents({ items }: { items: Item[] }) {
           </div>
         </div>
 
-        <div className="flex flex-col justify-between gap-6 [--slot:5.2rem]">
+        <div className="flex flex-col justify-between gap-6 [--slot:min(5.2rem,calc((100vw_-_5.5rem)/6))] lg:[--slot:5.2rem]">
           <div>
             <Label>Inventory</Label>
             <div className="grid gap-1.5" style={grid(6)}>

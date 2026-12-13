@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import type { ReactNode } from 'react'
 
 interface Props {
@@ -6,6 +5,8 @@ interface Props {
   side: 'left' | 'right'
   className?: string
   bodyClassName?: string
+  open: boolean
+  onToggle: () => void
   children: ReactNode
 }
 
@@ -17,12 +18,11 @@ function Chevron({ pointsTo }: { pointsTo: 'left' | 'right' }) {
   )
 }
 
-export function CollapsiblePanel({ title, side, className = '', bodyClassName = '', children }: Props) {
-  const [open, setOpen] = useState(true)
+export function CollapsiblePanel({ title, side, className = '', bodyClassName = '', open, onToggle, children }: Props) {
   const toggle = (
     <button
       type="button"
-      onClick={() => setOpen((o) => !o)}
+      onClick={onToggle}
       title={open ? `Hide ${title.toLowerCase()}` : `Show ${title.toLowerCase()}`}
       aria-expanded={open}
       className="grid size-8 place-items-center bg-rust-black/70 text-rust-text hover:bg-rust-red hover:text-white"
@@ -34,7 +34,7 @@ export function CollapsiblePanel({ title, side, className = '', bodyClassName = 
   return (
     <section data-map-ui className={`pointer-events-auto absolute z-10 flex flex-col ${className}`}>
       <div className={`flex items-center gap-3 ${side === 'right' ? 'flex-row-reverse' : ''}`}>
-        <h2 className="heading text-3xl text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]">{title}</h2>
+        <h2 className="heading text-2xl text-white md:text-3xl drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]">{title}</h2>
         {toggle}
       </div>
       {open && (

@@ -25,7 +25,7 @@ export function AccountDropdown({ onClose, onDelete }: { onClose: () => void; on
   }
 
   return (
-    <div ref={panel} className="absolute top-full right-0 z-50 mt-2.5 w-72 border-2 border-rust-red bg-rust-black/85 p-4 shadow-xl backdrop-blur-sm">
+    <div ref={panel} className="border-y-2 border-rust-red bg-rust-black/85 p-4 shadow-xl backdrop-blur-sm md:absolute md:top-full md:right-0 md:z-50 md:mt-2.5 md:w-72 md:border-x-2">
         {isError && <p className="mb-4 text-red-400">Can't load account details.</p>}
         {!data && !isError && <p className="mb-4 text-rust-muted">Loading...</p>}
         {data && (
